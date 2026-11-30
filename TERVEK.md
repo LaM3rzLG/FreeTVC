@@ -25,7 +25,9 @@ Közös (Windows + Mac), nem platformfüggő fejlesztések. A Mac-es fordítás/
 - **Előtte:** a képkeverés javítása (`blend-clock` ág): Windowson még ki kell mérni, Macen ellenőrizni, csak utána mehet a `main`-be.
 - **Cél:** ha a FreeSync / G-Sync biztosan működik a freeTVC ablakában, a kép a TVC ütemében jelenik meg (49,76 Hz vagy többszöröse), keverés nélkül.
   Ha nem működik vagy nem biztos, marad a képkeverés (a Hovagta miatt kell).
-- **Kikapcsolható legyen (a felhasználó kérése).** Javaslat: *Automatikus / Ki* a Beállítások → Kép alatt és a `freetvc.ini`-ben; *Ki* = mint most
+- **Kikapcsolható legyen (a felhasználó kérése).** A **Hz gomb jobb gombos menüjében** legyen egy **G-Sync/FreeSync** almenü (a felhasználó kérése).
+  Javaslat: benne *Automatikus / Ki*, ugyanez a Beállítások → Kép alatt és a `freetvc.ini`-ben. A menü most csak bekapcsolt keverésnél nyílik
+  (Élesség): ezután mindig nyíljon, az Élesség csak keverésnél legyen állítható. *Ki* = mint most
   (képkeverés a saját beállítása szerint). Csak a freeTVC működését állítja, a videókártya és a monitor beállítását nem.
 - **Először próba** a Windows-gépen (180 Hz-es külső és 144 Hz-es beépített kijelző, RTX 5050 + Radeon 780M; az OpenGL mindkettőn a Radeonnal
   rajzol): mit tudnak a kijelzők, és tényleg igazodnak-e. Az érzékeléshez NVAPI / ADLX jöhet szóba (a licencet ellenőrizni: GPL).
