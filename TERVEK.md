@@ -32,6 +32,35 @@ Közös (Windows + Mac), nem platformfüggő fejlesztések. A Mac-es fordítás/
 - **Először próba** a Windows-gépen (180 Hz-es külső és 144 Hz-es beépített kijelző, RTX 5050 + Radeon 780M; az OpenGL mindkettőn a Radeonnal
   rajzol): mit tudnak a kijelzők, és tényleg igazodnak-e. Az érzékeléshez NVAPI / ADLX jöhet szóba (a licencet ellenőrizni: GPL).
 
+## TVCnet, magnóportos WiFi modul (1.3.4, `tape-wifi-dongle` ág; 2026-11-19)
+A TVCnet hardvere, protokollja és firmware-je: https://github.com/Deybacsi/TVCnet (`HARDVER.md`, `PROTOKOLL.md`).
+- KÉSZ: a firmware közös része (`common/`: keret, vonali kód, modem) a freeTVC magjába fordul (FetchContent, mint az SDL3);
+  `TapePort::tape_motor` mindkét motorbitet kapja; `TapeSockets` (a magnó a másik aljzatban), `TapeTvcnet` (UART a motorvonalon,
+  impulzusszélesség-kód a 59h b5-ön), hálózat curl-lel (`TvcnetNetwork`); `--tvcnet*`, ini kulcsok, Tape menü, monitor `tvcnet`, MCP;
+  `core.tvcnet` teszt, `tools/tvcnet/run_checks.sh`, GUI-ban is kipróbálva. Leírás: `docs/design/media.md`.
+- KÉSZ (2026-11-23): a freeTVC a https://github.com/Deybacsi/TVCnet egy rögzített commitját húzza le (`third_party/CMakeLists.txt`,
+  `FREETVC_TVCNET_COMMIT` + SHA256). Minden configure megnézi (`git ls-remote`), van-e újabb a `main`-en, és ha igen,
+  figyelmeztet; `tools/tvcnet/update_pin.sh` állítja a rögzítést a legfrissebbre (utána fordítás és tesztek). Fejlesztéshez
+  `-DFETCHCONTENT_SOURCE_DIR_TVCNET=<helyi TVCnet checkout>` (Macen `TVCNET_DIR=<checkout> tools/mac/build_mac.sh`).
+- HÁTRA: az ESP32-S3 firmware (`esp32s3/`, PlatformIO) lefordul, de valódi hardveren még nincs kipróbálva; HTTPS tanúsítvány-ellenőrzés nélkül.
+- KÉSZ (2026-11-23): TCP (`OPEN`/`SEND`, a gépen saját socket-szállal) és a Hayes modem (`TERM`, 30h: AT parancsok,
+  `ATD`, `+++`, `ATO`, `ATH`, `AT&G`); protokoll verzió 2. A TVC oldali tesztprogramok a firmware repó `tvc/` mappájában
+  vannak (`ping`, `get`, `tcp`, `hayes`); `tools/tvcnet/run_checks.sh` mind a négyet lefuttatja helyi HTTP és TCP echo
+  szerver ellen. Az ESP firmware lefordul (PlatformIO 6.2.0-val; a 6.2.0-post.1 a platformnak „túl régi”), a valódi
+  dongle-ön még nincs kipróbálva.
+- KÉSZ (2026-11-23): TVC BASIC példák a firmware repó `tvc/basic/` mappájában (`PING`, `WIFI`, `GET`, `TERM`, listaként és
+  CAS-ként, gépi kódú segéddel); freeTVC-ben begépelve, CAS-ból visszatöltve kipróbálva.
+- KÉSZ (2026-11-30, a PR #2 átnézése után): a TCP-küldés nem állítja meg az emulátort (4096 bájtos sor, `BUSY`, nem blokkoló
+  socket); letöltésenként saját, zárt ideiglenes mappa; a `curl` URL-minták, beállítófájl és proxy nélkül fut, az új kérés és a
+  `CLOSE` leállítja; a gép saját (loopback) címei tiltva, átirányítás után is (`--tvcnet-loopback` engedi, nem mentődik);
+  `run_checks.sh`: állítható portok, érthető hiba foglalt portnál. Macen kipróbálva: `run_checks.sh`, célzott próbák a hálózati
+  osztályon (lejárt és más névre szóló HTTPS-tanúsítvány: 46h). A freeTVC ellenőrzi a tanúsítványt, az ESP firmware nem.
+- Windows (2026-11-30, `aa64bb4`): a csomag lefordul (Actions); a hálózati osztály külön tesztprogrammal, MSYS2 GCC-vel jó (loopback-tiltás,
+  http/https, a letöltés leállítása, nem olvasó TCP-szerver). Utána: az URL nem ASCII bájtjai `%XX`-ként mennek a `curl`-nek (ez csak Macen kipróbálva).
+- HÁTRA: Windowson maga a program (az alkalmazásvezérlés letiltotta), az átirányítás, az ékezetes TEMP útvonal és a `ctest`. A firmware Hayes kódja (`common/src/hayes.cpp`) nem nézi a
+  `tcp_send` válaszát, ezért tele sornál (`BUSY`) a `TERM` bájtjai elvesznek: a TVCnet repóban javítandó.
+- Később: a valódi TVC időzítési határainak mérése (PROTOKOLL 9. fejezet).
+
 ## Játékmentések (megbeszélve 2026-11-07; alap kész az 1.3.0-ban)
 A megbeszélt működés:
 - **Mentés:** memóriakép és konfiguráció (melyik kártya melyik slotban, EPROM-mal és állapottal), a felcsatolt útvonalakkal
