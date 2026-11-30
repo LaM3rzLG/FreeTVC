@@ -197,6 +197,7 @@ void HostTape::set_tvcnet(const TvcnetSettings& settings) {
     code.t_us = settings.t_us ? settings.t_us : tvcnet::LineCode{}.t_us;
     tvcnet_.set_line_code(code);
     tvcnet_network_.set_online(settings.network);
+    tvcnet_network_.set_allow_loopback(settings.loopback);
     sockets_.plug(settings.plugged ? &tvcnet_ : nullptr);
 }
 

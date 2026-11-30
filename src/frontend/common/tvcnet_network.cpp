@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <charconv>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <chrono>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -24,21 +26,27 @@ namespace freetvc {
 struct TvcnetNetwork::Job {
     std::string url;          // GET: the URL; TCP: host:port
     bool tcp = false;
-    mutable std::mutex mutex;
+    bool allow_loopback = false;
+    std::atomic<bool> cancelled{false};
+    std::atomic<bool> done{false};  // the thread has ended its work
+    mutable std::mutex mutex;       // the fields below; never held during a network call
     bool finished = false;    // GET: the body is in; TCP: the peer closed
     bool connected = false;
-    bool cancelled = false;
+    bool send_failed = false;
     std::uint8_t error = 0;
     std::uint16_t http = 0;
     std::vector<std::uint8_t> body;
     std::size_t pos = 0;
-    std::string outgoing;     // TCP bytes sent while still connecting
-    remote::Connection connection;
+    std::string outgoing;     // TCP bytes the socket has not taken yet
 };
 
 namespace {
 
-std::atomic<unsigned> job_counter{0};
+using Clock = std::chrono::steady_clock;
+constexpr int kMaxRedirects = 10;
+constexpr std::chrono::seconds kGetTime{60};
+constexpr std::chrono::seconds kCloseTime{2};  // for the bytes still queued at a close
+constexpr int kPollMs = 10;
 
 // curl's exit code and the HTTP status into a status code
 std::uint8_t error_of(std::optional<int> exit, unsigned http) {
@@ -60,98 +68,229 @@ std::uint8_t error_of(std::optional<int> exit, unsigned http) {
     }
 }
 
-void fetch(const std::shared_ptr<TvcnetNetwork::Job>& job, const fs::path& curl) {
-    std::error_code ec;
-    const fs::path dir = fs::temp_directory_path(ec);
-    const std::string stem = "freetvc-tvcnet-" + std::to_string(job_counter++);
-    const fs::path body = dir / (stem + ".body");
-    const fs::path log = dir / (stem + ".log");
-    const auto exit = run_program(curl,
-                                  {"-sS", "-L", "--proto", "=http,https", "--proto-redir", "=http,https", "--max-time", "60",
-                                   "--max-filesize", std::to_string(TvcnetNetwork::kMaxBody), "-o", body.string(), "-w",
-                                   "\n%{http_code}", job->url},
-                                  log);
+struct Target {
+    std::string host;
+    std::uint16_t port = 0;
+};
+
+// The host and port of an http:// or https:// URL
+std::optional<Target> target_of(std::string_view url) {
+    Target target;
+    const std::size_t colon = url.find("://");
+    std::string scheme(url.substr(0, colon));
+    std::transform(scheme.begin(), scheme.end(), scheme.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (colon == std::string_view::npos || (scheme != "http" && scheme != "https")) {
+        return std::nullopt;
+    }
+    target.port = scheme == "https" ? 443 : 80;
+    std::string_view authority = url.substr(colon + 3);
+    authority = authority.substr(0, authority.find_first_of("/?#"));
+    if (const std::size_t at = authority.rfind('@'); at != std::string_view::npos) {
+        authority.remove_prefix(at + 1);
+    }
+    std::string_view port;
+    if (!authority.empty() && authority.front() == '[') {
+        const std::size_t end = authority.find(']');
+        if (end == std::string_view::npos) {
+            return std::nullopt;
+        }
+        target.host = authority.substr(1, end - 1);
+        port = authority.substr(end + 1);
+    } else {
+        const std::size_t end = std::min(authority.find(':'), authority.size());
+        target.host = authority.substr(0, end);
+        port = authority.substr(end);
+    }
+    if (port.size() > 1) {
+        unsigned number = 0;
+        const auto [end, failed] = std::from_chars(port.data() + 1, port.data() + port.size(), number);
+        if (port[0] != ':' || failed != std::errc{} || end != port.data() + port.size() || number == 0 || number > 65535) {
+            return std::nullopt;
+        }
+        target.port = static_cast<std::uint16_t>(number);
+    }
+    return target.host.empty() ? std::nullopt : std::optional<Target>(target);
+}
+
+struct Reply {
+    std::uint8_t error = 0;
     unsigned http = 0;
-    {
-        std::ifstream in(log, std::ios::binary);
-        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        const std::size_t line = text.find_last_of('\n');
-        const std::string last = line == std::string::npos ? text : text.substr(line + 1);
-        if (last.size() == 3 && std::all_of(last.begin(), last.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); })) {
-            http = static_cast<unsigned>(std::stoul(last));
+    std::string redirect;  // the absolute URL of a redirect
+};
+
+// One request without following redirects. curl may only connect to the addresses checked here: every connection
+// goes to a name that exists nowhere else, so whatever curl makes of the URL, it cannot look up another address.
+// The body goes into `dir`, made here when empty (after the name lookup, which cannot be cancelled).
+Reply request(const TvcnetNetwork::Job& job, const fs::path& curl, const std::string& url, fs::path& dir, Clock::time_point end) {
+    const std::optional<Target> target = target_of(url);
+    if (!target) {
+        return {st::kErrParam, 0, {}};
+    }
+    std::vector<std::string> addresses;
+    switch (remote::resolve_host(target->host, target->port, job.allow_loopback, addresses)) {
+    case remote::HostLookup::NotFound:
+        return {st::kErrDns, 0, {}};
+    case remote::HostLookup::Loopback:
+        return {st::kErrConnect, 0, {}};
+    case remote::HostLookup::Found:
+        break;
+    }
+    const std::string name = "freetvc.invalid:" + std::to_string(target->port);
+    std::string resolve;
+    for (const std::string& address : addresses) {
+        if (address.find('%') == std::string::npos) {  // curl takes no IPv6 zones here
+            resolve += (resolve.empty() ? name + ":" : ",") + (address.find(':') == std::string::npos ? address : "[" + address + "]");
         }
     }
-    std::vector<std::uint8_t> bytes;
-    if (std::ifstream in{body, std::ios::binary}) {
-        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    if (resolve.empty()) {
+        return {st::kErrConnect, 0, {}};
     }
+    const auto left = std::chrono::ceil<std::chrono::seconds>(end - Clock::now()).count();
+    if (left <= 0 || job.cancelled) {
+        return {st::kErrLost, 0, {}};
+    }
+    if (dir.empty()) {
+        dir = make_private_temp_dir();
+        if (dir.empty()) {
+            return {st::kErrLost, 0, {}};
+        }
+    }
+    const fs::path body = dir / "body";
+    const fs::path log = dir / "log";
+    std::error_code ec;
     fs::remove(body, ec);
-    fs::remove(log, ec);
-    std::lock_guard lock(job->mutex);
-    job->error = error_of(exit, http);
-    job->http = static_cast<std::uint16_t>(http);
-    job->body = std::move(bytes);
-    job->finished = true;
+    const auto exit = run_program(curl,
+                                  {"-q", "-sS", "--globoff", "--noproxy", "*", "--proto", "=http,https", "--connect-to", "::" + name,
+                                   "--resolve", resolve, "--max-time", std::to_string(left), "--max-filesize",
+                                   std::to_string(TvcnetNetwork::kMaxBody), "-o", body.string(), "-w",
+                                   "\n%{http_code} %{redirect_url}", url},
+                                  log, &job.cancelled);
+    Reply reply;
+    std::ifstream in(log, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string last = text.substr(text.find_last_of('\n') + 1);
+    if (last.size() >= 4 && last[3] == ' ' &&
+        std::all_of(last.begin(), last.begin() + 3, [](char c) { return std::isdigit(static_cast<unsigned char>(c)); })) {
+        reply.http = static_cast<unsigned>(std::stoul(last.substr(0, 3)));
+        reply.redirect = last.substr(4);
+    }
+    reply.error = error_of(exit, reply.http);
+    return reply;
+}
+
+void fetch(const std::shared_ptr<TvcnetNetwork::Job>& job, const fs::path& curl) {
+    fs::path dir;
+    Reply reply{st::kErrLost, 0, {}};
+    std::vector<std::uint8_t> bytes;
+    const auto end = Clock::now() + kGetTime;
+    std::string url = job->url;
+    for (int redirects = 0; !job->cancelled; ++redirects) {
+        if (redirects > kMaxRedirects) {
+            reply.error = st::kErrLost;
+            break;
+        }
+        reply = request(*job, curl, url, dir, end);
+        if (reply.error || reply.redirect.empty()) {
+            break;
+        }
+        url = reply.redirect;
+    }
+    if (!dir.empty()) {
+        if (std::ifstream in{dir / "body", std::ios::binary}; in && !job->cancelled) {
+            bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+    {
+        std::lock_guard lock(job->mutex);
+        job->error = reply.error;
+        job->http = static_cast<std::uint16_t>(reply.http);
+        job->body = std::move(bytes);
+        job->finished = true;
+    }
+    job->done = true;
 }
 
 void stream(const std::shared_ptr<TvcnetNetwork::Job>& job, const std::string& host, std::uint16_t port) {
     std::string error;
     bool dns_failed = false;
-    remote::Connection connection = remote::Connection::connect_host(host, port, error, dns_failed);
+    remote::Connection connection = remote::Connection::connect_host(host, port, job->allow_loopback, error, dns_failed);
     {
         std::lock_guard lock(job->mutex);
-        if (job->cancelled) {
-            return;
-        }
-        if (!connection.open()) {
+        if (!connection.open() || !connection.set_nonblocking()) {
             job->error = dns_failed ? st::kErrDns : st::kErrConnect;
             return;
         }
-        job->connection = std::move(connection);
         job->connected = true;
-        if (!job->outgoing.empty() && !job->connection.send_all(job->outgoing)) {
-            job->error = st::kErrLost;
+    }
+    std::optional<Clock::time_point> close_by;
+    std::vector<char> buffer(4096);
+    std::string chunk;  // the front of `outgoing`, which keeps it until the socket takes it
+    for (;;) {
+        const bool closing = job->cancelled;
+        if (closing && !close_by) {
+            close_by = Clock::now() + kCloseTime;
+        }
+        bool read = false;
+        bool write = false;
+        {
+            std::lock_guard lock(job->mutex);
+            chunk = job->outgoing;
+            write = !chunk.empty();
+            read = !closing && job->body.size() - job->pos < TvcnetNetwork::kTcpBuffer;
+        }
+        if (closing && (!write || Clock::now() >= *close_by)) {
             return;
         }
-        job->outgoing.clear();
-    }
-    char buffer[4096];
-    for (;;) {
-        for (;;) {
-            std::unique_lock lock(job->mutex);
-            if (job->cancelled) {
+        if (!read && !write) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(kPollMs));
+            continue;
+        }
+        connection.wait(read, write, kPollMs);
+        if (write) {
+            const long n = connection.send_some(chunk);
+            std::lock_guard lock(job->mutex);
+            if (n >= 0) {
+                job->outgoing.erase(0, static_cast<std::size_t>(n));
+            } else if (n != remote::Connection::kWouldBlock) {
+                job->send_failed = true;
+                job->outgoing.clear();
+            }
+        }
+        if (read) {
+            const long n = connection.receive_some(buffer.data(), buffer.size());
+            if (n == remote::Connection::kWouldBlock) {
+                continue;
+            }
+            std::lock_guard lock(job->mutex);
+            if (n <= 0) {
+                job->finished = true;
                 return;
             }
-            if (job->body.size() - job->pos < TvcnetNetwork::kTcpBuffer) {
-                break;
+            if (job->pos > TvcnetNetwork::kTcpBuffer) {
+                job->body.erase(job->body.begin(), job->body.begin() + static_cast<std::ptrdiff_t>(job->pos));
+                job->pos = 0;
             }
-            lock.unlock();
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            job->body.insert(job->body.end(), buffer.data(), buffer.data() + n);
         }
-        const long n = job->connection.receive(buffer, sizeof buffer);
-        std::lock_guard lock(job->mutex);
-        if (job->cancelled) {
-            return;
-        }
-        if (n <= 0) {
-            job->finished = true;
-            return;
-        }
-        if (job->pos > TvcnetNetwork::kTcpBuffer) {
-            job->body.erase(job->body.begin(), job->body.begin() + static_cast<std::ptrdiff_t>(job->pos));
-            job->pos = 0;
-        }
-        job->body.insert(job->body.end(), buffer, buffer + n);
     }
 }
 
 }  // namespace
 
+TvcnetNetwork::~TvcnetNetwork() {
+    const std::shared_ptr<Job> job = job_;
+    close();
+    // A GET's thread needs a moment to end curl and remove its folder
+    for (int i = 0; job && !job->tcp && !job->done && i < 50; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+}
+
 void TvcnetNetwork::close() {
-    if (job_ && job_->tcp) {
-        std::lock_guard lock(job_->mutex);
+    if (job_) {
         job_->cancelled = true;
-        job_->connection.shutdown();
     }
     job_.reset();
 }
@@ -166,6 +305,7 @@ std::uint8_t TvcnetNetwork::tcp_open(std::string_view host, std::uint16_t port) 
     }
     auto job = std::make_shared<Job>();
     job->tcp = true;
+    job->allow_loopback = allow_loopback_;
     job->url = std::string(host) + ":" + std::to_string(port);
     job_ = job;
     std::thread([job, name = std::string(host), port] { stream(job, name, port); }).detach();
@@ -180,17 +320,13 @@ std::uint8_t TvcnetNetwork::tcp_send(const std::uint8_t* data, std::size_t size)
     if (job_->error) {
         return job_->error;
     }
-    if (job_->finished) {
+    if (job_->finished || job_->send_failed) {
         return st::kErrLost;
-    }
-    const std::string_view bytes(reinterpret_cast<const char*>(data), size);
-    if (job_->connected) {
-        return job_->connection.send_all(bytes) ? st::kOk : st::kErrLost;
     }
     if (job_->outgoing.size() + size > kSendQueue) {
         return st::kBusy;
     }
-    job_->outgoing.append(bytes);
+    job_->outgoing.append(reinterpret_cast<const char*>(data), size);
     return st::kOk;
 }
 
@@ -222,6 +358,7 @@ std::uint8_t TvcnetNetwork::http_get(std::string_view url) {
         return st::kErrNoWifi;
     }
     auto job = std::make_shared<Job>();
+    job->allow_loopback = allow_loopback_;
     job->url.assign(url);
     job_ = job;
     std::thread([job, program = curl.program] { fetch(job, program); }).detach();

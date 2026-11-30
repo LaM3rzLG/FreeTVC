@@ -2,6 +2,10 @@
 
 ## 1.3.4 — 2026-11-19
 
+### New
+
+- **TVCnet, the tape-port WiFi module**: plugs into a tape socket (the cassette's menu, `--tvcnet`, or `tvcnet` in `freetvc.ini`). TVC programs written for it can fetch web pages and open TCP connections over the computer's network; a Hayes modem mode serves terminal programs. They cannot reach the computer's own addresses (127.0.0.1) unless freeTVC is started with `--tvcnet-loopback`. See the user guide, section 4.9.
+
 ### Fixed
 
 - **The window grew while it was dragged**: on Linux (seen under Cinnamon) moving the window by its title bar made it taller and taller, until its bottom left the screen. The window now keeps its size when moved.

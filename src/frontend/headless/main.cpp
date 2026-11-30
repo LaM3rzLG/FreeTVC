@@ -120,6 +120,8 @@ void print_usage(std::FILE* out) {
                  "  --tvcnet-baud N     its UART on the motor line (default 2400)\n"
                  "  --tvcnet-t US       its reply line code's T in microseconds (default 250)\n"
                  "  --tvcnet-offline    TVCnet without WiFi (by default the host's network stands for it)\n"
+                 "  --tvcnet-loopback   let TVCnet reach this computer's own addresses (127.0.0.1, localhost): TVC\n"
+                 "                      programs can then use its local servers, freeTVC's monitor among them\n"
                  "  --card256 [SLOT]    dikdom's TVC256k++ (fast RAM over U2/U3, PSRAM, registers) in SLOT 0-3 (default 0,\n"
                  "                      else the first free slot); its ROM card256.rom is found like the system ROMs\n"
                  "  --card256-rom FILE  the TVC256k++ with this 12 KiB ROM image\n"
@@ -634,6 +636,8 @@ int main(int argc, char** argv) {
         } else if (arg == "--tvcnet-offline") {
             tvcnet.network = false;
             tvcnet.plugged = true;
+        } else if (arg == "--tvcnet-loopback") {
+            tvcnet.loopback = tvcnet.plugged = true;
         } else if (arg == "--2dfx") {
             twodfx_slot = 2u;
             if (has_value && std::string_view(argv[i + 1]).size() == 1 && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '3') {

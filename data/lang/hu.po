@@ -3275,6 +3275,10 @@ msgstr "%s nem curlként fut"
 msgid "%s does not run as curl (%s)"
 msgstr "%s nem curlként fut (%s)"
 
+#: src/frontend/common/rom_fetch.cpp
+msgid "cannot create a temporary folder"
+msgstr "nem hozható létre ideiglenes mappa"
+
 #: src/frontend/common/rom_fetch.cpp:317
 msgid "curl is not available"
 msgstr "a curl nem érhető el"

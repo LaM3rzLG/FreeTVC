@@ -317,6 +317,8 @@ A WiFi modem that plugs into a tape socket: the TVC sends requests as a UART on 
 
 - Plug it in: the cassette's menu → TVCnet in CH12 or CH13, `--tvcnet [ch12|ch13]`, or `tvcnet = ch12` in `freetvc.ini`. The tape deck then sits in the other socket.
 - `--tvcnet-baud N` (default 2400) and `--tvcnet-t US` (default 250) must match the TVC program; `--tvcnet-offline` or *TVCnet on the network* switched off makes TVCnet answer as if it had no WiFi.
+- TVC programs can reach the internet and your local network through TVCnet, but not this computer's own addresses (127.0.0.1, `localhost`): servers there, freeTVC's monitor among them, often trust every local program. To test with a server on this computer, start freeTVC with `--tvcnet-loopback` and run only programs you trust; it is not saved. Services this computer offers on the local network can be reached either way.
+- Web pages are fetched directly, without a proxy.
 - The text monitor's `tvcnet log` lists the frames both ways and any line errors, which helps when writing the TVC side.
 
 ## 5. Expansion cards
@@ -667,7 +669,7 @@ Exit codes: 0 success; 1 an error (a missing file, a failed autostart, an output
 | `--disk-card`, `--disk-rom ROM`, `--disk [A-D:]FILE` | the disk card ([4.5](#45-disks-and-the-disk-card)) |
 | `--gamecard [SLOT]`, `--gamecard-rom FILE`, `--multichip [SLOT]`, `--multichip-rom F`, `--sid-card [MODEL]`, `--sid-clock HZ`, `--nanosd [SLOT]`, `--nanosd-rom FILE`, `--nanosd-sd DIR`, `--card256 [SLOT]`, `--card256-rom FILE`, `--card256-usb WHAT`, `--card256-flash F` | expansion cards ([section 5](#5-expansion-cards)) |
 | `--printer FILE`, `--serial-card [SLOT]`, `--serial PEER`, `--serial-flow F`, `--serial-send FILE`, `--serial-capture FILE` | printer and serial card |
-| `--tvcnet [ch12\|ch13]`, `--tvcnet-baud N`, `--tvcnet-t US`, `--tvcnet-offline` | TVCnet |
+| `--tvcnet [ch12\|ch13]`, `--tvcnet-baud N`, `--tvcnet-t US`, `--tvcnet-offline`, `--tvcnet-loopback` | TVCnet |
 | `--screenshot FILE` | write the last complete frame as a binary PPM (800 × 314, the full raster) |
 | `--snapshot FILE` | start from a TVCS snapshot; its board and ROM set win over `--preset`; budgets count from there |
 | `--save-snapshot FILE` | write a TVCS snapshot at the end |
@@ -730,7 +732,7 @@ freetvc-headless --preset 64k+-2.2 --mcp-stdio
 | `--nanosd [SLOT]`, `--nanosd-rom FILE`, `--nanosd-sd DIR` | the NanoSD |
 | `--printer FILE\|on` | a printer |
 | `--serial-card [SLOT]`, `--serial PEER`, `--serial-flow rts\|none`, `--serial-send FILE`, `--serial-capture FILE` | the serial card |
-| `--tvcnet [ch12\|ch13]`, `--tvcnet-baud N`, `--tvcnet-t US`, `--tvcnet-offline` | TVCnet |
+| `--tvcnet [ch12\|ch13]`, `--tvcnet-baud N`, `--tvcnet-t US`, `--tvcnet-offline`, `--tvcnet-loopback` | TVCnet |
 | `--card256 [SLOT]`, `--card256-rom FILE`, `--card256-usb DIR\|mouse\|none`, `--card256-flash FILE\|DIR` | the TVC256k++ |
 | `--keymap symbolic\|positional` | the keyboard mapping |
 | `--keys NAME\|FILE` | the key layout |

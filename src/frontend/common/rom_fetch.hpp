@@ -3,6 +3,7 @@
 // curl as the downloader, every file checked against its pinned SHA-256.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -49,9 +50,13 @@ struct CurlCheck {
     bool ok() const { return !program.empty() && problem.empty(); }
 };
 
-// Runs `program` with `args`, its output and errors into `log`; the exit code, or nothing if it could not start.
+// Runs `program` with `args`, its output and errors into `log`; the exit code, or nothing if it could not start or
+// `cancel` became true, which ends the program.
 std::optional<int> run_program(const std::filesystem::path& program, const std::vector<std::string>& args,
-                                const std::filesystem::path& log);
+                                const std::filesystem::path& log, const std::atomic<bool>* cancel = nullptr);
+
+// A new folder under the temporary folder that only this user can open; empty on failure. The caller removes it.
+std::filesystem::path make_private_temp_dir();
 
 // Looks for curl on PATH (and in the Windows system folder) and runs `curl --version`.
 CurlCheck find_curl();

@@ -731,6 +731,8 @@ int main(int argc, char** argv) {
         } else if (arg == "--tvcnet-offline") {
             tvcnet.network = false;
             tvcnet.plugged = tvcnet_given = true;
+        } else if (arg == "--tvcnet-loopback") {
+            tvcnet.loopback = tvcnet.plugged = tvcnet_given = true;
         } else if (arg == "--disk-card") {
             disk_card_wanted = disk_card_given = true;
         } else if (arg == "--disk-rom" && i + 1 < argc) {
@@ -874,7 +876,7 @@ int main(int argc, char** argv) {
                                  "[--sddual] [--sddual-gm] [--sddual-rom FILE] [--sddual-flash-write] [--sd FILE] [--sd2 FILE] "
                                  "[--disk-card] [--disk-rom 1.1|1.2|FILE] [--disk [A-D:]FILE] [--gamecard [SLOT]] [--gamecard-rom FILE] "
                                  "[--multichip [SLOT]] [--multichip-rom FILE] [--sid-card [6581|8580]] [--sid-clock HZ] [--2dfx [SLOT]] [--nanosd [SLOT]] [--nanosd-rom FILE] [--nanosd-sd DIR] [--printer FILE|on] [--serial-card [SLOT]] [--serial PEER] [--serial-flow rts|none] [--serial-send FILE] [--serial-capture FILE] "
-                                 "[--tvcnet [ch12|ch13]] [--tvcnet-baud N] [--tvcnet-t US] [--tvcnet-offline] "
+                                 "[--tvcnet [ch12|ch13]] [--tvcnet-baud N] [--tvcnet-t US] [--tvcnet-offline] [--tvcnet-loopback] "
                                  "[--card256 [SLOT]] [--card256-rom FILE] [--card256-usb DIR|mouse|none] [--card256-flash FILE|DIR] "
                                  "[--keymap symbolic|positional] [--language en|hu] "
                                  "[--skin NAME|FILE] [--keys NAME|FILE] [--picture NAME|FILE] [--renderer gl|sdl] [--full-raster] [--no-audio] [--frames N] [--remote-monitor] "

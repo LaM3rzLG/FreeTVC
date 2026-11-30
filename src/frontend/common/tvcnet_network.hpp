@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // TVCnet's WiFi on the host (design/media.md "TVCnet"): an HTTP(S) GET runs curl in a thread and the TVC reads the
-// body once it is complete; a TCP connection is a host socket read by its own thread.
+// body once it is complete; a TCP connection is a host socket that its own thread reads and writes.
 #pragma once
 
 #include <memory>
@@ -12,19 +12,21 @@ namespace freetvc {
 
 class TvcnetNetwork final : public tvcnet::Network {
 public:
-    struct Job;  // shared with the curl thread
+    struct Job;  // shared with its thread
     static constexpr std::uint64_t kMaxBody = 16 * 1024 * 1024;
     static constexpr std::size_t kTcpBuffer = 64 * 1024;  // received, not yet read by the TVC
-    static constexpr std::size_t kSendQueue = 4096;       // queued while connecting
+    static constexpr std::size_t kSendQueue = 4096;       // sent by the TVC, not yet taken by the socket
 
     TvcnetNetwork() = default;
     TvcnetNetwork(const TvcnetNetwork&) = delete;
     TvcnetNetwork& operator=(const TvcnetNetwork&) = delete;
-    ~TvcnetNetwork() override { close(); }
+    ~TvcnetNetwork() override;
 
     // Off: no WiFi, every network command fails as TVCnet would without one
     void set_online(bool on) { online_ = on; }
     bool online() const { return online_; }
+    // On: jobs started from now on may reach this computer's own loopback addresses
+    void set_allow_loopback(bool on) { allow_loopback_ = on; }
     // The last WIFI command's network name; the host's own connection is used either way
     const std::string& ssid() const { return ssid_; }
 
@@ -44,6 +46,7 @@ public:
 
 private:
     bool online_ = true;
+    bool allow_loopback_ = false;
     std::string ssid_;
     std::shared_ptr<Job> job_;
 };

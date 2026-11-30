@@ -21,6 +21,7 @@ struct TvcnetSettings {
     unsigned baud = 2400;
     unsigned t_us = 250;         // the reply line code's T
     bool network = true;         // the host's network stands for TVCnet's WiFi
+    bool loopback = false;       // that network includes the host's own loopback addresses
 };
 
 // "ch12" (05h b7) or "ch13" (05h b6) as the motor bit ("yes" is ch12), else nullopt; and back.
