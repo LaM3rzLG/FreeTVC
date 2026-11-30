@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Vsync or self-timed presents (design/ui.md "Frame pacing"): what simulated present rates decide.
+// Vsync or self-timed presents (design/ui.md "Frame pacing"): what simulated present rates and full screen decide.
 #include <cstdint>
 #include <cstdio>
 
@@ -22,12 +22,13 @@ void check(bool ok, const char* what) {
 struct Host {
     PresentTiming timing;
     std::uint64_t now = 1'000'000'000;
+    bool fullscreen = false;
 
     void run(double seconds, double present_hz, std::uint32_t display, float refresh_hz, bool steady = true) {
         const std::uint64_t end = now + static_cast<std::uint64_t>(seconds * 1e9);
         while (now < end) {
             now += static_cast<std::uint64_t>(1e9 / present_hz);
-            timing.presented(now, display, refresh_hz, steady);
+            timing.presented(now, display, refresh_hz, fullscreen, steady);
         }
     }
 };
@@ -67,11 +68,25 @@ int main() {
         Host h;
         h.run(5.0, 60.0, 1, 180.0f);
         check(h.timing.mode() == Mode::SelfTimed && h.timing.take_change(), "presents capped below the display's rate are self-timed");
-        h.now += h.timing.presented(h.now + 20'000'000, 1, 180.0f, true) + 20'000'000;
-        const std::uint64_t wait = h.timing.presented(h.now, 1, 180.0f, true);
+        h.now += h.timing.presented(h.now + 20'000'000, 1, 180.0f, false, true) + 20'000'000;
+        const std::uint64_t wait = h.timing.presented(h.now, 1, 180.0f, false, true);
         check(wait > 0 && wait <= 5'600'000, "a self-timed wait is at most one refresh");
         h.run(5.0, 60.0, 2, 60.0f);
         check(h.timing.mode() == Mode::Vsync && h.timing.take_change(), "another display starts again with vsync");
+    }
+    {
+        // A window beside a 180 Hz display, full screen with its own display's vsync
+        Host h;
+        h.run(5.0, 182.0, 1, 144.0f);
+        check(h.timing.mode() == Mode::SelfTimed && h.timing.take_change(), "in the window: self-timed");
+        h.fullscreen = true;
+        h.run(0.1, 144.0, 1, 144.0f);
+        check(h.timing.mode() == Mode::Vsync && h.timing.take_change(), "full screen starts again with vsync");
+        h.run(5.0, 144.0, 1, 144.0f);
+        check(h.timing.mode() == Mode::Vsync && !h.timing.take_change(), "and keeps it");
+        h.fullscreen = false;
+        h.run(5.0, 182.0, 1, 144.0f);
+        check(h.timing.mode() == Mode::SelfTimed && h.timing.take_change(), "back in the window: self-timed again");
     }
     {
         Host h;
