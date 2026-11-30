@@ -6,7 +6,7 @@
 
 namespace freetvc::sdl {
 
-void PresentTiming::restart(std::uint64_t now_ns, std::uint32_t display, float refresh_hz) {
+void PresentTiming::restart(std::uint64_t now_ns, std::uint32_t display, float refresh_hz, bool fullscreen) {
     if (mode_ != Mode::Vsync) {
         mode_ = Mode::Vsync;
         changed_ = true;
@@ -14,6 +14,7 @@ void PresentTiming::restart(std::uint64_t now_ns, std::uint32_t display, float r
     decided_ = false;
     display_ = display;
     refresh_hz_ = refresh_hz;
+    fullscreen_ = fullscreen;
     started_ = true;
     next_ns_ = 0;
     agreed_ = 0;
@@ -32,9 +33,9 @@ bool PresentTiming::take_change() {
     return c;
 }
 
-std::uint64_t PresentTiming::presented(std::uint64_t now_ns, std::uint32_t display, float refresh_hz, bool steady) {
-    if (!started_ || display != display_ || std::abs(refresh_hz - refresh_hz_) > 0.5f) {
-        restart(now_ns, display, refresh_hz);
+std::uint64_t PresentTiming::presented(std::uint64_t now_ns, std::uint32_t display, float refresh_hz, bool fullscreen, bool steady) {
+    if (!started_ || display != display_ || fullscreen != fullscreen_ || std::abs(refresh_hz - refresh_hz_) > 0.5f) {
+        restart(now_ns, display, refresh_hz, fullscreen);
     }
     if (mode_ == Mode::SelfTimed) {
         const auto period = static_cast<std::uint64_t>(1e9 / refresh_hz_);
