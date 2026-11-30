@@ -11,13 +11,31 @@ ffmpeg_version=7.1.1
 x264_commit=b35605ace3ddf7c1a5d67a2eb553f034aef41d55   # x264 branch "stable", 2025-06-08
 ffmpeg_url=https://ffmpeg.org/releases/ffmpeg-$ffmpeg_version.tar.xz
 x264_url=https://code.videolan.org/videolan/x264/-/archive/$x264_commit/x264-$x264_commit.tar.bz2
+x264_mirror=https://github.com/LaM3rzLG/FreeTVC/releases/download/v1.3.3/x264-$x264_commit.tar.bz2
+x264_sha256=6eeb82934e69fd51e043bd8c5b0d152839638d1ce7aa4eea65a3fedcf83ff224
 jobs=$( (nproc || sysctl -n hw.ncpu) 2>/dev/null)
 
 src=$root/build/ffmpeg-src
 work=$root/build/ffmpeg-$target
 mkdir -p "$src"
 [ -f "$src/ffmpeg-$ffmpeg_version.tar.xz" ] || curl -fsSL -o "$src/ffmpeg-$ffmpeg_version.tar.xz" "$ffmpeg_url"
-[ -f "$src/x264-$x264_commit.tar.bz2" ] || curl -fsSL -o "$src/x264-$x264_commit.tar.bz2" "$x264_url"
+# code.videolan.org may answer a CI machine with something else than the file: checked, then taken from our own release
+x264_tar=$src/x264-$x264_commit.tar.bz2
+x264_ok() {
+    [ -f "$x264_tar" ] || return 1
+    sum=$( (sha256sum "$x264_tar" || shasum -a 256 "$x264_tar") 2>/dev/null)
+    [ "${sum%% *}" = "$x264_sha256" ]
+}
+for url in "$x264_url" "$x264_mirror"; do
+    if x264_ok; then
+        break
+    fi
+    curl -fsSL -o "$x264_tar" "$url" || echo "build_ffmpeg.sh: cannot download $url" >&2
+done
+if ! x264_ok; then
+    echo "build_ffmpeg.sh: $x264_tar is missing or its SHA-256 is wrong" >&2
+    exit 1
+fi
 rm -rf "$work"
 mkdir -p "$work/prefix"
 prefix=$work/prefix
