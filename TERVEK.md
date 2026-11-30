@@ -21,6 +21,15 @@ Közös (Windows + Mac), nem platformfüggő fejlesztések. A Mac-es fordítás/
   a felhasználó döntse el, átállítsuk-e.
 - Nyitott (nem PC): Mac `.app` csomag (Finder-ikon); teljes képernyős tearing-ellenőrzés Macen; Linuxon a sima megjelenítés nincs kipróbálva.
 
+## FreeSync / G-Sync (megbeszélve 2026-11-30; még nincs elkezdve)
+- **Előtte:** a képkeverés javítása (`blend-clock` ág): Windowson még ki kell mérni, Macen ellenőrizni, csak utána mehet a `main`-be.
+- **Cél:** ha a FreeSync / G-Sync biztosan működik a freeTVC ablakában, a kép a TVC ütemében jelenik meg (49,76 Hz vagy többszöröse), keverés nélkül.
+  Ha nem működik vagy nem biztos, marad a képkeverés (a Hovagta miatt kell).
+- **Kikapcsolható legyen (a felhasználó kérése).** Javaslat: *Automatikus / Ki* a Beállítások → Kép alatt és a `freetvc.ini`-ben; *Ki* = mint most
+  (képkeverés a saját beállítása szerint). Csak a freeTVC működését állítja, a videókártya és a monitor beállítását nem.
+- **Először próba** a Windows-gépen (180 Hz-es külső és 144 Hz-es beépített kijelző, RTX 5050 + Radeon 780M; az OpenGL mindkettőn a Radeonnal
+  rajzol): mit tudnak a kijelzők, és tényleg igazodnak-e. Az érzékeléshez NVAPI / ADLX jöhet szóba (a licencet ellenőrizni: GPL).
+
 ## Játékmentések (megbeszélve 2026-11-07; alap kész az 1.3.0-ban)
 A megbeszélt működés:
 - **Mentés:** memóriakép és konfiguráció (melyik kártya melyik slotban, EPROM-mal és állapottal), a felcsatolt útvonalakkal
