@@ -17,8 +17,8 @@ public:
     static constexpr double kLag = 1.5;                    // frames between the newest frame and the one shown
 
     void set_next(FrameSink* next) { next_ = next; }
-    // The display's refresh rate, or 0: with one, the display clock moves in whole refreshes, not by the jittery time of each pick
-    void set_refresh(double hz) { refresh_hz_ = hz; }
+    // The display's refresh rate, or 0: with one, and while the picks follow it, the display clock moves in whole refreshes
+    void set_refresh(double hz);
     void frame_done(const Framebuffer& frame) override;
 
     // Forgets the queue: the next pick starts again from the newest frame.
@@ -52,6 +52,7 @@ private:
     std::uint64_t shown_ = 0;       // the queue index shown last
     float mix_ = 0.0f;              // pos_ past shown_, 0-1
     double refresh_hz_ = 0.0;
+    double drift_ = 0.0;            // how far whole refreshes ran from the measured time lately, in seconds
 };
 
 }  // namespace freetvc::sdl

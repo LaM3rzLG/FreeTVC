@@ -2742,7 +2742,8 @@ int main(int argc, char** argv) {
             const SDL_DisplayID shown_on = SDL_GetDisplayForWindow(window);
             const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(shown_on);
             const std::uint64_t now = SDL_GetTicksNS();
-            present_at_ns = now + present_timing.presented(now, shown_on, mode ? mode->refresh_rate : 0.0f);
+            const bool visible = (SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) == 0;
+            present_at_ns = now + present_timing.presented(now, shown_on, mode ? mode->refresh_rate : 0.0f, paced && !warping && visible);
             blending = freetvc::sdl::blends(frame_blend, mode ? mode->refresh_rate : 0.0);
             pacer.set_refresh(blending && mode ? mode->refresh_rate : 0.0);
             if (present_timing.take_change()) {

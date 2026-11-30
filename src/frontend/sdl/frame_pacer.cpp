@@ -9,6 +9,7 @@ namespace freetvc::sdl {
 namespace {
 constexpr double kTrackSeconds = 1.0;  // how fast the display clock follows the machine
 constexpr double kResyncFrames = 4.0;  // further off than this, jump instead of gliding
+constexpr double kMaxDrift = 0.020;    // seconds; whole refreshes further off than this: the picks do not follow the display
 }  // namespace
 
 void FramePacer::frame_done(const Framebuffer& frame) {
@@ -21,9 +22,17 @@ void FramePacer::frame_done(const Framebuffer& frame) {
     }
 }
 
+void FramePacer::set_refresh(double hz) {
+    if (hz != refresh_hz_) {
+        refresh_hz_ = hz;
+        drift_ = 0.0;
+    }
+}
+
 void FramePacer::reset() {
     produced_ = 0;
     seen_ = 0;
+    drift_ = 0.0;
     started_ = false;
 }
 
@@ -49,7 +58,12 @@ const Framebuffer* FramePacer::pick(std::uint64_t now_ns, std::uint64_t machine_
     } else {
         double dt = static_cast<double>(now_ns - last_ns_) / 1e9;
         if (refresh_hz_ > 0.0) {
-            dt = std::max(1.0, std::round(dt * refresh_hz_)) / refresh_hz_;
+            const double refreshes = std::max(1.0, std::round(dt * refresh_hz_)) / refresh_hz_;
+            drift_ += refreshes - dt;
+            drift_ -= drift_ * std::min(dt / kTrackSeconds, 1.0);
+            if (std::abs(drift_) < kMaxDrift) {
+                dt = refreshes;
+            }
         }
         pos_ += dt * 1e9 / static_cast<double>(kFrameNs);
         const double error = target - pos_;

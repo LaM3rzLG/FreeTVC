@@ -320,6 +320,8 @@ Preset lists: "(5)" runs on `32k-1.2`, `32k+hbm-1.2`, `64k-1.2`, `64k+-2.1` and 
 | `frontend.settings` | `settings_test` | `freetvc.ini` parsing, the portable place, rewriting keys in place |
 | `headless.version` | `freetvc-headless --version` | prints exactly `freeTVC <version>` |
 | `headless.bad_option` | `freetvc-headless --no-such-option` | must fail |
+| `ui.frame_pacer` (GUI builds) | `frame_pacer_test` | the display clock on simulated hosts, with and without frame blending: no late pick, step back or dropped frame, whether or not presents follow the display's rate |
+| `ui.present_timing` (GUI builds) | `present_timing_test` | which simulated present rates keep vsync or end it |
 | `ui.skin` (GUI builds) | `skin_test` | `data/skins/bronze.skin` equals the built-in skin, every value form parses, bad lines are reported with their line number |
 | `ui.picture` (GUI builds) | `picture_test` | the shipped picture files in `data/pictures` load and are named after their files, `pal-tv.picture` names every key, `picture_text()` reads back, out-of-range values and unknown keys are reported with their line number |
 | `ui.keymap` (GUI builds) | `keymap_test` | `data/keymaps/hungarian.keys` equals the built-in layout, `us.keys` loads, every host key and TVC key name round-trips, `keymap_text()` reads back (`SEMICOLON`, joystick 2, unnamed keys left out), bad lines are reported, rebinding, unbinding and a forced SHIFT. `keymap_test --print` writes the built-in layout as a file |
