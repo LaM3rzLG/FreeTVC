@@ -68,6 +68,24 @@ std::uint8_t error_of(std::optional<int> exit, unsigned http) {
     }
 }
 
+// The URL in ASCII, its other bytes as %XX (Windows cannot pass on bytes that are not UTF-8); nothing for control characters
+std::optional<std::string> ascii_url(std::string_view url) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    for (const char c : url) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (byte < 0x20 || byte == 0x7F) {
+            return std::nullopt;
+        }
+        if (byte < 0x80) {
+            out += c;
+        } else {
+            out += {'%', kHex[byte >> 4], kHex[byte & 15]};
+        }
+    }
+    return out;
+}
+
 struct Target {
     std::string host;
     std::uint16_t port = 0;
@@ -121,8 +139,9 @@ struct Reply {
 // One request without following redirects. curl may only connect to the addresses checked here: every connection
 // goes to a name that exists nowhere else, so whatever curl makes of the URL, it cannot look up another address.
 // The body goes into `dir`, made here when empty (after the name lookup, which cannot be cancelled).
-Reply request(const TvcnetNetwork::Job& job, const fs::path& curl, const std::string& url, fs::path& dir, Clock::time_point end) {
-    const std::optional<Target> target = target_of(url);
+Reply request(const TvcnetNetwork::Job& job, const fs::path& curl, const std::string& raw_url, fs::path& dir, Clock::time_point end) {
+    const std::optional<std::string> url = ascii_url(raw_url);
+    const std::optional<Target> target = url ? target_of(*url) : std::nullopt;
     if (!target) {
         return {st::kErrParam, 0, {}};
     }
@@ -163,7 +182,7 @@ Reply request(const TvcnetNetwork::Job& job, const fs::path& curl, const std::st
                                   {"-q", "-sS", "--globoff", "--noproxy", "*", "--proto", "=http,https", "--connect-to", "::" + name,
                                    "--resolve", resolve, "--max-time", std::to_string(left), "--max-filesize",
                                    std::to_string(TvcnetNetwork::kMaxBody), "-o", body.string(), "-w",
-                                   "\n%{http_code} %{redirect_url}", url},
+                                   "\n%{http_code} %{redirect_url}", *url},
                                   log, &job.cancelled);
     Reply reply;
     std::ifstream in(log, std::ios::binary);

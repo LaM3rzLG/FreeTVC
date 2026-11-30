@@ -44,7 +44,9 @@ A TVCnet hardvere, protokollja és firmware-je: https://github.com/Deybacsi/TVCn
   `CLOSE` leállítja; a gép saját (loopback) címei tiltva, átirányítás után is (`--tvcnet-loopback` engedi, nem mentődik);
   `run_checks.sh`: állítható portok, érthető hiba foglalt portnál. Macen kipróbálva: `run_checks.sh`, célzott próbák a hálózati
   osztályon (lejárt és más névre szóló HTTPS-tanúsítvány: 46h). A freeTVC ellenőrzi a tanúsítványt, az ESP firmware nem.
-- HÁTRA: a Windows-fordítás, a Windowson futtatás és a `ctest`. A firmware Hayes kódja (`common/src/hayes.cpp`) nem nézi a
+- Windows (2026-11-30, `aa64bb4`): a csomag lefordul (Actions); a hálózati osztály külön tesztprogrammal, MSYS2 GCC-vel jó (loopback-tiltás,
+  http/https, a letöltés leállítása, nem olvasó TCP-szerver). Utána: az URL nem ASCII bájtjai `%XX`-ként mennek a `curl`-nek (ez csak Macen kipróbálva).
+- HÁTRA: Windowson maga a program (az alkalmazásvezérlés letiltotta), az átirányítás, az ékezetes TEMP útvonal és a `ctest`. A firmware Hayes kódja (`common/src/hayes.cpp`) nem nézi a
   `tcp_send` válaszát, ezért tele sornál (`BUSY`) a `TERM` bájtjai elvesznek: a TVCnet repóban javítandó.
 - Később: a valódi TVC időzítési határainak mérése (PROTOKOLL 9. fejezet).
 
