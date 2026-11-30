@@ -75,6 +75,11 @@ FetchContent_Declare(tvcnet
     URL_HASH SHA256=${tvcnet_sha256}
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
 FetchContent_MakeAvailable(tvcnet)
+# third_party/tvcnet holds fixed copies of firmware files; a local checkout is built as it is
+if(NOT FETCHCONTENT_SOURCE_DIR_TVCNET)
+    include(${CMAKE_CURRENT_LIST_DIR}/../cmake/TvcnetFixes.cmake)
+    freetvc_tvcnet_fixes(${tvcnet_SOURCE_DIR} ${CMAKE_CURRENT_LIST_DIR}/tvcnet)
+endif()
 if(FREETVC_TVCNET_CHECK AND NOT FETCHCONTENT_SOURCE_DIR_TVCNET AND FREETVC_TVCNET_URL STREQUAL "")
     include(${CMAKE_CURRENT_LIST_DIR}/../cmake/TvcnetCheck.cmake)
     freetvc_tvcnet_check(${FREETVC_TVCNET_REPO} ${FREETVC_TVCNET_COMMIT})

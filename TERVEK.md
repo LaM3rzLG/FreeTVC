@@ -46,8 +46,10 @@ A TVCnet hardvere, protokollja és firmware-je: https://github.com/Deybacsi/TVCn
   osztályon (lejárt és más névre szóló HTTPS-tanúsítvány: 46h). A freeTVC ellenőrzi a tanúsítványt, az ESP firmware nem.
 - Windows (2026-11-30, `aa64bb4`): a csomag lefordul (Actions); a hálózati osztály külön tesztprogrammal, MSYS2 GCC-vel jó (loopback-tiltás,
   http/https, a letöltés leállítása, nem olvasó TCP-szerver). Utána: az URL nem ASCII bájtjai `%XX`-ként mennek a `curl`-nek (ez csak Macen kipróbálva).
-- HÁTRA: Windowson maga a program (az alkalmazásvezérlés letiltotta), az átirányítás, az ékezetes TEMP útvonal és a `ctest`. A firmware Hayes kódja (`common/src/hayes.cpp`) nem nézi a
-  `tcp_send` válaszát, ezért tele sornál (`BUSY`) a `TERM` bájtjai elvesznek: a TVCnet repóban javítandó.
+- HÁTRA: Windowson maga a program (az alkalmazásvezérlés letiltotta), az átirányítás, az ékezetes TEMP útvonal és a `ctest`.
+- KÉSZ (2026-11-30): a Hayes mód nem veszít bájtot, ha tele a küldési sor (`BUSY`): a bájtok várnak, 4096 fölött bont (`NO CARRIER`). A javított
+  `hayes.cpp` és `hayes.hpp` a `third_party/tvcnet/` mappában van, a fordítás a firmware fájljai helyett ezeket használja
+  (`cmake/TvcnetFixes.cmake`). Ha a firmware-ben ezek a fájlok megváltoznak, a konfigurálás leáll. A TVCnet repóban (az ESP-n) még nincs benne.
 - Később: a valódi TVC időzítési határainak mérése (PROTOKOLL 9. fejezet).
 
 ## Játékmentések (megbeszélve 2026-11-07; alap kész az 1.3.0-ban)
