@@ -143,7 +143,7 @@ On the real GUI (`tools/ui/ui_drive.py`: XTEST clicks and keys, window grabs, a 
 ## WiFi card console
 
 A window of its own that shows what the TVC, TVCnet and the network say to each other ([media.md](media.md#log-and-console)). It opens when TVCnet is plugged in, by whatever means, and closes when it is unplugged; the Tape menu opens and closes it too.
-- **Content:** time, direction and meaning of every entry; *Details* (on at first) adds the frame's bytes and its data as text. Cyan is TVC to card, green card to TVC, yellow the network and repeats; errors are a lighter red than the TVC's, which is hard to read in small text on the panel. Only the WiFi password is starred.
+- **Content:** time (hours, minutes, seconds), direction and meaning of every entry; *Details* (on at first) adds the frame's bytes and its data as text. Cyan is TVC to card, green card to TVC, yellow the network and repeats; errors are a lighter red than the TVC's, which is hard to read in small text on the panel. Only the WiFi password is starred.
 - **Buttons:** Short/Details; Pause holds new lines back and Continue adds them; Clear; Save... writes the lines shown, in the current view. New lines scroll only while the end is in view.
 - **Type:** the UI font at 1.125 times the skin's size, with rows close together: the data font is too wide for a 430-point window. The text size setting does not change it.
 - **Place:** right of the main window, else left of it. With too little room on both sides the main window moves left, unless it is fullscreen or maximized or there is no room even so; then they overlap.

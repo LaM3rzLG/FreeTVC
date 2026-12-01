@@ -55,7 +55,7 @@ std::string local_time(std::chrono::system_clock::time_point time) {
     SDL_DateTime t{};
     SDL_TimeToDateTime(static_cast<SDL_Time>(ns), &t, true);
     char text[32];
-    std::snprintf(text, sizeof text, "%02d:%02d:%02d.%03d", t.hour, t.minute, t.second, t.nanosecond / 1'000'000);
+    std::snprintf(text, sizeof text, "%02d:%02d:%02d", t.hour, t.minute, t.second);
     return text;
 }
 
@@ -358,7 +358,7 @@ void TvcnetConsole::draw(const Skin& skin) {
     }
     const bool at_end = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
     const float gap = ImGui::CalcTextSize("0").x;
-    const float way_x = style.WindowPadding.x + ImGui::CalcTextSize("00:00:00.000").x + gap;
+    const float way_x = style.WindowPadding.x + ImGui::CalcTextSize("00:00:00").x + gap;
     float way_width = 0.0f;
     for (const auto way : {TvcnetJournal::Way::TvcToCard, TvcnetJournal::Way::CardToTvc, TvcnetJournal::Way::CardToNet,
                            TvcnetJournal::Way::NetToCard, TvcnetJournal::Way::Line}) {
