@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "core/message.hpp"
 #include "frontend/common/rom_fetch.hpp"
 #include "remote/net.hpp"
 #include "tvcnet/codes.hpp"
@@ -38,10 +39,19 @@ struct TvcnetNetwork::Job {
     std::vector<std::uint8_t> body;
     std::size_t pos = 0;
     std::string outgoing;     // TCP bytes the socket has not taken yet
+    std::shared_ptr<TvcnetJournal> journal;
+
+    // A cancelled job's events no longer matter
+    void note(TvcnetJournal::Way way, std::string text, bool failed = false) const {
+        if (journal && !cancelled) {
+            journal->add(way, std::move(text), failed);
+        }
+    }
 };
 
 namespace {
 
+using Way = TvcnetJournal::Way;
 using Clock = std::chrono::steady_clock;
 constexpr int kMaxRedirects = 10;
 constexpr std::chrono::seconds kGetTime{60};
@@ -213,6 +223,8 @@ void fetch(const std::shared_ptr<TvcnetNetwork::Job>& job, const fs::path& curl)
             break;
         }
         url = reply.redirect;
+        const std::optional<Target> target = target_of(url);
+        job->note(Way::NetToCard, msg("redirected to %s", target ? tvcnet_printable(target->host).c_str() : "?"));
     }
     if (!dir.empty()) {
         if (std::ifstream in{dir / "body", std::ios::binary}; in && !job->cancelled) {
@@ -220,6 +232,11 @@ void fetch(const std::shared_ptr<TvcnetNetwork::Job>& job, const fs::path& curl)
         }
         std::error_code ec;
         fs::remove_all(dir, ec);
+    }
+    if (reply.error) {
+        job->note(Way::NetToCard, msg("download failed: %s, HTTP status %u", tvcnet::status_name(reply.error), reply.http), true);
+    } else {
+        job->note(Way::NetToCard, msg("download done, %u bytes", static_cast<unsigned>(bytes.size())));
     }
     {
         std::lock_guard lock(job->mutex);
@@ -239,9 +256,11 @@ void stream(const std::shared_ptr<TvcnetNetwork::Job>& job, const std::string& h
         std::lock_guard lock(job->mutex);
         if (!connection.open() || !connection.set_nonblocking()) {
             job->error = dns_failed ? st::kErrDns : st::kErrConnect;
+            job->note(Way::NetToCard, msg("connection failed: %s", tvcnet::status_name(job->error)), true);
             return;
         }
         job->connected = true;
+        job->note(Way::NetToCard, msg("connected"));
     }
     std::optional<Clock::time_point> close_by;
     std::vector<char> buffer(4096);
@@ -272,8 +291,12 @@ void stream(const std::shared_ptr<TvcnetNetwork::Job>& job, const std::string& h
             std::lock_guard lock(job->mutex);
             if (n >= 0) {
                 job->outgoing.erase(0, static_cast<std::size_t>(n));
+                if (n > 0) {
+                    job->note(Way::CardToNet, msg("%u bytes sent", static_cast<unsigned>(n)));
+                }
             } else if (n != remote::Connection::kWouldBlock) {
                 job->send_failed = true;
+                job->note(Way::CardToNet, msg("sending failed"), true);
                 job->outgoing.clear();
             }
         }
@@ -284,6 +307,7 @@ void stream(const std::shared_ptr<TvcnetNetwork::Job>& job, const std::string& h
             }
             std::lock_guard lock(job->mutex);
             if (n <= 0) {
+                job->note(Way::NetToCard, msg("closed by the other side"));
                 job->finished = true;
                 return;
             }
@@ -291,6 +315,7 @@ void stream(const std::shared_ptr<TvcnetNetwork::Job>& job, const std::string& h
                 job->body.erase(job->body.begin(), job->body.begin() + static_cast<std::ptrdiff_t>(job->pos));
                 job->pos = 0;
             }
+            job->note(Way::NetToCard, msg("%u bytes received", static_cast<unsigned>(n)));
             job->body.insert(job->body.end(), buffer.data(), buffer.data() + n);
         }
     }
@@ -307,8 +332,15 @@ TvcnetNetwork::~TvcnetNetwork() {
     }
 }
 
+void TvcnetNetwork::note(TvcnetJournal::Way way, std::string text, bool error) const {
+    if (journal_) {
+        journal_->add(way, std::move(text), error);
+    }
+}
+
 void TvcnetNetwork::close() {
     if (job_) {
+        job_->note(Way::CardToNet, job_->tcp ? msg("connection closed") : msg("download dropped"));
         job_->cancelled = true;
     }
     job_.reset();
@@ -325,7 +357,9 @@ std::uint8_t TvcnetNetwork::tcp_open(std::string_view host, std::uint16_t port) 
     auto job = std::make_shared<Job>();
     job->tcp = true;
     job->allow_loopback = allow_loopback_;
+    job->journal = journal_;
     job->url = std::string(host) + ":" + std::to_string(port);
+    note(Way::CardToNet, msg("connecting to %s", tvcnet_printable(job->url).c_str()));
     job_ = job;
     std::thread([job, name = std::string(host), port] { stream(job, name, port); }).detach();
     return st::kOk;
@@ -361,6 +395,7 @@ bool TvcnetNetwork::wifi_join(std::string_view ssid, std::string_view) {
         return false;
     }
     ssid_.assign(ssid);
+    note(Way::CardToNet, msg("WiFi name kept: %s (the computer's network is used)", tvcnet_printable(ssid).c_str()));
     return true;
 }
 
@@ -379,6 +414,9 @@ std::uint8_t TvcnetNetwork::http_get(std::string_view url) {
     auto job = std::make_shared<Job>();
     job->allow_loopback = allow_loopback_;
     job->url.assign(url);
+    job->journal = journal_;
+    const std::optional<Target> target = target_of(url);
+    note(Way::CardToNet, msg("download starts: %s", target ? tvcnet_printable(target->host).c_str() : "?"));
     job_ = job;
     std::thread([job, program = curl.program] { fetch(job, program); }).detach();
     return st::kOk;

@@ -2,7 +2,9 @@
 #include "core/media/tape_tvcnet.hpp"
 
 #include <algorithm>
-#include <cstdio>
+#include <utility>
+
+#include "tvcnet/codes.hpp"
 
 namespace freetvc {
 
@@ -27,7 +29,7 @@ std::optional<std::uint8_t> parse_tvcnet_socket(std::string_view name) {
 
 const char* tvcnet_socket_name(std::uint8_t motor_bit) { return motor_bit == 0x40 ? "ch13" : "ch12"; }
 
-TapeTvcnet::TapeTvcnet() : modem_(*this, nullptr, {}, this) {}
+TapeTvcnet::TapeTvcnet() : modem_(*this, nullptr) {}
 
 void TapeTvcnet::set_line_code(const tvcnet::LineCode& code) {
     tvcnet::ModemConfig config = modem_.config();
@@ -37,6 +39,10 @@ void TapeTvcnet::set_line_code(const tvcnet::LineCode& code) {
 
 void TapeTvcnet::reset() {
     modem_.reset();
+    watch_.reset();
+    secrets_.reset();
+    request_ = {};
+    reply_ = {};
     now_ = 0;
     line_low_ = false;
     receiving_ = false;
@@ -62,14 +68,52 @@ void TapeTvcnet::receive_until(std::uint64_t tick) {
             receiving_ = false;
             if (high) {
                 ++counters_.bytes;
-                modem_.on_byte(static_cast<std::uint8_t>(shift_), to_us(sample_tick(bit_)));
+                take_byte(static_cast<std::uint8_t>(shift_), to_us(sample_tick(bit_)));
             } else {
                 ++counters_.framing_errors;
                 line("line: framing error (low stop bit)");
+                if (observer_) {
+                    observer_->tvcnet_error(TvcnetLineError::Framing);
+                }
             }
         }
         ++bit_;
     }
+}
+
+void TapeTvcnet::take_byte(std::uint8_t byte, std::uint64_t now_us) {
+    const std::uint32_t bad_frames = watch_.bad_frames();
+    const bool complete = watch_.feed(byte, now_us);
+    if (observer_ && watch_.bad_frames() != bad_frames) {
+        observer_->tvcnet_error(TvcnetLineError::BadFrame);
+    }
+    if (!complete) {
+        modem_.on_byte(byte, now_us);
+        return;
+    }
+    std::vector<std::uint8_t> raw;
+    tvcnet::build_frame(tvcnet::kSyncFromTvc, watch_.ctrl(), watch_.data().data(), watch_.data().size(), raw);
+    const bool repeated = raw == modem_.last_request() && !modem_.last_reply().empty();
+    if (!repeated) {
+        request_ = secrets_.request(raw);
+    }
+    log_frame("TVC>", tvcnet::command_name(request_.code()), request_);
+    if (observer_) {
+        observer_->tvcnet_request(request_);
+    }
+    modem_.on_byte(byte, now_us);
+    if (!repeated) {
+        reply_ = secrets_.reply(request_, modem_.last_reply());
+    }
+    log_frame("<TVC", tvcnet::status_name(reply_.code()), reply_);
+    if (observer_) {
+        observer_->tvcnet_reply(request_, reply_, repeated);
+    }
+}
+
+void TapeTvcnet::log_frame(const char* way, const char* name, const TvcnetFrame& frame) {
+    line(std::string(way) + " " + name + " bit=" + ((frame.bytes[2] & tvcnet::kToggleBit) ? "1" : "0") +
+         " len=" + (frame.has_hidden() ? std::string("**") : std::to_string(frame.size())) + ":" + frame.data_hex(32));
 }
 
 void TapeTvcnet::sync(std::uint64_t tick) {
@@ -117,11 +161,11 @@ void TapeTvcnet::send(const std::vector<std::uint32_t>& halfperiods, std::uint64
     }
 }
 
-void TapeTvcnet::line(std::string_view text) {
+void TapeTvcnet::line(std::string text) {
     if (log_.size() == kLogLines) {
         log_.pop_front();
     }
-    log_.emplace_back(text);
+    log_.push_back(std::move(text));
 }
 
 std::vector<std::string> TapeTvcnet::take_log() {

@@ -5,6 +5,7 @@
 ### New
 
 - **TVCnet, the tape-port WiFi module**: plugs into a tape socket (the cassette's menu, `--tvcnet`, or `tvcnet` in `freetvc.ini`). TVC programs written for it can fetch web pages and open TCP connections over the computer's network; a Hayes modem mode serves terminal programs. They cannot reach the computer's own addresses (127.0.0.1) unless freeTVC is started with `--tvcnet-loopback`. See the user guide, section 4.9.
+- **WiFi card console**: a window that opens beside freeTVC when TVCnet is plugged in and shows every message between the TVC, TVCnet and the network, with its bytes. It can be paused, cleared and saved. The WiFi password is starred, in the monitor's and MCP's TVCnet log too.
 
 ### Fixed
 

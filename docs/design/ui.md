@@ -140,6 +140,18 @@ On the real GUI (`tools/ui/ui_drive.py`: XTEST clicks and keys, window grabs, a 
 - Default positions at 1000 × 760 with `bronze` (English): ribs (27, 745), nameplate (83, 745), preset (144, 745). Hungarian strip items sit further right, so coordinates from English grabs miss.
 - Not checked: a display scale other than 1, the `deck` skin, Windows.
 
+## WiFi card console
+
+A window of its own that shows what the TVC, TVCnet and the network say to each other ([media.md](media.md#log-and-console)). It opens when TVCnet is plugged in, by whatever means, and closes when it is unplugged; the Tape menu opens and closes it too.
+- **Content:** time, direction and meaning of every entry; *Details* (on at first) adds the frame's bytes and its data as text. Cyan is TVC to card, green card to TVC, yellow the network and repeats; errors are a lighter red than the TVC's, which is hard to read in small text on the panel. Only the WiFi password is starred.
+- **Buttons:** Short/Details; Pause holds new lines back and Continue adds them; Clear; Save... writes the lines shown, in the current view. New lines scroll only while the end is in view.
+- **Type:** the UI font at 1.125 times the skin's size, with rows close together: the data font is too wide for a 430-point window. The text size setting does not change it.
+- **Place:** right of the main window, else left of it. With too little room on both sides the main window moves left, unless it is fullscreen or maximized or there is no room even so; then they overlap.
+- **Keyboard:** stays with the main window when the console opens (macOS gives it to a new window in spite of SDL's hint, so it is given back). Keys pressed in the console do not reach the TVC.
+- **Drawing:** its own ImGui context and SDL renderer, without vsync, only after a change and at most 30 times a second; not while hidden, minimized or covered, because presenting could then hold up the machine. The main window's ImGui and OpenGL contexts are put back after every use.
+
+Checked on macOS (OpenGL display, real window): opening at the start, unplugging and plugging in over MCP, the keyboard staying with the main window, WIFI and STATUS traffic with the password starred; GET, TCP and Hayes traffic with an earlier layout; 99.9 % speed with the console open. Not checked: the buttons, saving and the menu item, the SDL renderer display, Linux, Windows.
+
 ## Bench
 
 F12 switches the window between Play and Bench, the debugging mode.
@@ -480,6 +492,7 @@ Key reference: `data/skins/bronze.skin` lists every key with a comment.
 - `text.{hpp,cpp}`, `translation.{hpp,cpp}`: `tr()` and its relatives, the `.po` loader ("Language").
 - `settings_view.*`: the settings window.
 - `display.*`, `display_impl.hpp`, `display_gl.cpp`, `display_sdl.cpp`, `gl_api.hpp`, `picture.*`, `picture_shaders.hpp`: drawing and the picture model.
+- `tvcnet_console.*`: the WiFi card console's window.
 - `keymap.*`, `keyboard_editor.*`, `host_input.*`: key layouts, their editor, host keyboard and gamepads.
 - The docking layout lives in `layout.ini` (ImGui's ini file plus the Watch list); the default arrangement is built with ImGui's dock builder only where the file has none.
 - `main.cpp`: loop, pacing (pause-aware), reserved keys, skin and picture watching, settings saving, actions.

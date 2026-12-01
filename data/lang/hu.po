@@ -3819,3 +3819,141 @@ msgstr "a tvcnet_baud értéke 300 és 115200 között"
 
 msgid "tvcnet_t is 20 to 10000"
 msgstr "a tvcnet_t értéke 20 és 10000 között"
+
+msgid "WiFi card console"
+msgstr "Wifi kártya konzol"
+
+#, c-format
+msgid "WiFi card console saved to %s"
+msgstr "Wifi kártya konzol mentve: %s"
+
+msgid "TVC > card"
+msgstr "TVC > kártya"
+
+msgid "card > TVC"
+msgstr "kártya > TVC"
+
+msgid "card > network"
+msgstr "kártya > háló"
+
+msgid "network > card"
+msgstr "háló > kártya"
+
+msgid "! line"
+msgstr "! vonal"
+
+#, c-format
+msgid "%s, %u baud, network %s"
+msgstr "%s, %u baud, háló: %s"
+
+#, c-format
+msgid "lines: %u, errors: %u"
+msgstr "sorok: %u, hibák: %u"
+
+#, c-format
+msgid ", waiting: %u"
+msgstr ", várakozik: %u"
+
+msgid "Short"
+msgstr "Rövid"
+
+msgid "Details"
+msgstr "Részletes"
+
+msgid "Save..."
+msgstr "Mentés..."
+
+msgid "Text files"
+msgstr "Szövegfájlok"
+
+#, c-format
+msgid "%s, %u bytes"
+msgstr "%s, %u bájt"
+
+msgid "the same request again: the stored reply is sent"
+msgstr "ugyanaz a kérés újra: az eltárolt válasz megy vissza"
+
+#, c-format
+msgid "%s, protocol %u"
+msgstr "%s, protokoll: %u"
+
+#, c-format
+msgid "%s, connected, %u.%u.%u.%u"
+msgstr "%s, csatlakozva, %u.%u.%u.%u"
+
+#, c-format
+msgid "%s, no WiFi"
+msgstr "%s, nincs WiFi"
+
+#, c-format
+msgid "%s, HTTP status %u"
+msgstr "%s, HTTP-állapot: %u"
+
+msgid "line error: low stop bit"
+msgstr "vonalhiba: rossz stopbit"
+
+msgid "line error: bad or broken-off frame"
+msgstr "vonalhiba: hibás vagy félbeszakadt keret"
+
+#, c-format
+msgid "redirected to %s"
+msgstr "átirányítás ide: %s"
+
+#, c-format
+msgid "download failed: %s, HTTP status %u"
+msgstr "a letöltés nem sikerült: %s, HTTP-állapot: %u"
+
+#, c-format
+msgid "download done, %u bytes"
+msgstr "letöltés kész, %u bájt"
+
+#, c-format
+msgid "connection failed: %s"
+msgstr "nem sikerült kapcsolódni: %s"
+
+msgid "connected"
+msgstr "kapcsolódva"
+
+#, c-format
+msgid "%u bytes sent"
+msgstr "%u bájt elküldve"
+
+msgid "sending failed"
+msgstr "a küldés nem sikerült"
+
+msgid "closed by the other side"
+msgstr "a túloldal lezárta"
+
+#, c-format
+msgid "%u bytes received"
+msgstr "%u bájt érkezett"
+
+msgid "connection closed"
+msgstr "kapcsolat lezárva"
+
+msgid "download dropped"
+msgstr "letöltés eldobva"
+
+#, c-format
+msgid "connecting to %s"
+msgstr "kapcsolódás: %s"
+
+#, c-format
+msgid "WiFi name kept: %s (the computer's network is used)"
+msgstr "WiFi-név megjegyezve: %s (a gép hálózatát használja)"
+
+#, c-format
+msgid "download starts: %s"
+msgstr "letöltés indul: %s"
+
+msgctxt "console"
+msgid "Continue"
+msgstr "Folytatás"
+
+msgctxt "console"
+msgid "Pause"
+msgstr "Megállítás"
+
+msgctxt "console"
+msgid "Clear"
+msgstr "Törlés"

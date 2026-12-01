@@ -156,7 +156,9 @@ bool CasFolder::write(std::string_view name, std::span<const std::uint8_t> cas, 
 
 HostTape::HostTape(Machine& machine) : machine_(machine) {
     machine_.set_os_call_handler(&media_);
+    tvcnet_network_.set_journal(tvcnet_journal_);
     tvcnet_.set_network(&tvcnet_network_);
+    tvcnet_.set_observer(tvcnet_journal_.get());
     machine_.set_tape_port(&sockets_);
     machine_.set_floppy_drives(&drives_);
     machine_.set_card256_media(&card256_host_.media());

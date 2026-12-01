@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/media/tvcnet_frame.hpp"
 #include "tvcnet/modem.hpp"
 
 namespace freetvc {
@@ -28,7 +29,18 @@ struct TvcnetSettings {
 std::optional<std::uint8_t> parse_tvcnet_socket(std::string_view name);
 const char* tvcnet_socket_name(std::uint8_t motor_bit);
 
-class TapeTvcnet final : private tvcnet::LineOut, private tvcnet::Log {
+enum class TvcnetLineError { Framing, BadFrame };
+
+// Sees whole frames, WiFi passwords hidden.
+class TvcnetObserver {
+public:
+    virtual ~TvcnetObserver() = default;
+    virtual void tvcnet_request(const TvcnetFrame& frame) = 0;  // before it is carried out
+    virtual void tvcnet_reply(const TvcnetFrame& request, const TvcnetFrame& frame, bool repeated) = 0;
+    virtual void tvcnet_error(TvcnetLineError error) = 0;
+};
+
+class TapeTvcnet final : private tvcnet::LineOut {
 public:
     static constexpr std::uint8_t kSocketCh12 = 0x80;  // 05h b7
     static constexpr std::uint8_t kSocketCh13 = 0x40;  // 05h b6
@@ -44,6 +56,7 @@ public:
 
     // The far end's network; null answers every network command "no WiFi".
     void set_network(tvcnet::Network* net) { modem_.set_network(net); }
+    void set_observer(TvcnetObserver* observer) { observer_ = observer; }
     void set_socket(std::uint8_t motor_bit) { socket_ = motor_bit; }
     std::uint8_t socket() const { return socket_; }
     void set_baud(unsigned baud) { baud_ = baud ? baud : kDefaultBaud; }
@@ -60,19 +73,26 @@ public:
 
     Counters counters() const { return counters_; }
     tvcnet::ModemStats stats() const { return modem_.stats(); }
-    // The modem's frame log and the line errors since the last call
+    // The frames, WiFi passwords hidden, and the line errors since the last call
     std::vector<std::string> take_log();
 
 private:
     void sync(std::uint64_t tick);
     void receive_until(std::uint64_t tick);
     std::uint64_t sample_tick(unsigned index) const;
+    void take_byte(std::uint8_t byte, std::uint64_t now_us);
 
     void send(const std::vector<std::uint32_t>& halfperiods, std::uint64_t start_us) override;
     bool sending() const override { return !edges_.empty(); }
-    void line(std::string_view text) override;
+    void line(std::string text);
+    void log_frame(const char* way, const char* name, const TvcnetFrame& frame);
 
     tvcnet::Modem modem_;
+    tvcnet::FrameReceiver watch_{tvcnet::kSyncFromTvc};  // the modem's bytes again, for the log and observer_
+    TvcnetSecrets secrets_;
+    TvcnetFrame request_;  // the last ones, for repeats
+    TvcnetFrame reply_;
+    TvcnetObserver* observer_ = nullptr;
     std::uint8_t socket_ = kSocketCh12;
     unsigned baud_ = kDefaultBaud;
     std::uint64_t now_ = 0;

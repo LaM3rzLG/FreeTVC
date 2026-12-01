@@ -54,6 +54,7 @@
 #include "frontend/sdl/skin.hpp"
 #include "frontend/sdl/skin_style.hpp"
 #include "frontend/sdl/text.hpp"
+#include "frontend/sdl/tvcnet_console.hpp"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "remote/dzrp.hpp"
@@ -308,7 +309,7 @@ struct FileChoice {
     // SD Dual card image, a new SD card's files and then its image
     enum class Purpose {
         Program, Tape, Record, Cart, SnapshotSave, SnapshotLoad, Disk, Pendrive, Flash, SdCard, MultiCartFiles, MultiCartImage,
-        SdImage, SdNewFiles, SdNewImage, PrinterFile, SerialSend, SerialCapture, Symbols, RomDir, DiskRom, VideoDir, ShotDir
+        SdImage, SdNewFiles, SdNewImage, PrinterFile, SerialSend, SerialCapture, Symbols, RomDir, DiskRom, VideoDir, ShotDir, ConsoleLog
     };
     std::mutex mutex;
     bool showing = false;
@@ -1012,7 +1013,9 @@ int main(int argc, char** argv) {
         }
     };
     set_title();
-
+    freetvc::sdl::TvcnetConsole tvcnet_console;
+    bool tvcnet_was_plugged = false;
+    std::string console_log;  // waits for the file dialog
 
     // Bench's layout lives beside freetvc.ini, so a portable folder keeps both
     const fs::path settings_dir = settings.path.empty() ? user_dir : settings.path.parent_path();
@@ -2110,6 +2113,9 @@ int main(int argc, char** argv) {
             if (keyboard_editor.waiting() && event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && keyboard_editor.take_key(event.key.scancode)) {
                 continue;
             }
+            if (tvcnet_console.handle_event(event)) {
+                continue;
+            }
             ImGui_ImplSDL3_ProcessEvent(&event);
             if (event.type == SDL_EVENT_QUIT ||
                 (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window))) {
@@ -2299,6 +2305,16 @@ int main(int argc, char** argv) {
                     } else {
                         notice.set(error, true);
                     }
+                } else if (file_choice.purpose == FileChoice::Purpose::ConsoleLog) {
+                    std::ofstream out(fs::path(path), std::ios::binary);
+                    out << console_log;
+                    out.close();
+                    if (out) {
+                        notice.show(false, "WiFi card console saved to %s", fs::path(path).filename().string().c_str());
+                    } else {
+                        notice.show(true, "cannot write %s", path.c_str());
+                    }
+                    console_log.clear();
                 } else if (file_choice.purpose == FileChoice::Purpose::SerialSend) {
                     if (tape.serial_queue_file(path, error)) {
                         notice.show(false, "serial: %s queued for the TVC", fs::path(path).filename().string().c_str());
@@ -2582,6 +2598,7 @@ int main(int argc, char** argv) {
         status.fast_tape = fast_tape;
         status.tvcnet_socket = tape.tvcnet().plugged ? tape.tvcnet().socket : std::uint8_t{0};
         status.tvcnet_network = tape.tvcnet().network;
+        status.tvcnet_console = tvcnet_console.is_open();
         status.fast_disk = fast_disk;
         status.gamecard_slot = tape.gamecard_slot();
         status.multichip_slot = tape.multichip_slot();
@@ -3592,6 +3609,35 @@ int main(int argc, char** argv) {
                 notice.show(false, "TVCnet in %s", now.socket == freetvc::TapeTvcnet::kSocketCh13 ? "CH13" : "CH12");
             }
         }
+        // The console comes and goes with the card, whoever plugs it: the menu, freetvc.ini, the command line, the monitor or MCP
+        const bool tvcnet_plugged = tape.tvcnet().plugged;
+        if (tvcnet_plugged != tvcnet_was_plugged || (actions.toggle_tvcnet_console && tvcnet_plugged)) {
+            std::string console_error;
+            if (!tvcnet_plugged || (tvcnet_was_plugged && tvcnet_console.is_open())) {
+                tvcnet_console.close();
+            } else if (!tvcnet_console.open(window, console_error)) {
+                notice.set(console_error, true);
+            }
+            tvcnet_was_plugged = tvcnet_plugged;
+        }
+        tvcnet_console.update(tape.tvcnet_journal(), tape.tvcnet(), skins.file_skin,
+                              skins.path.empty() ? skins.font_dir : skins.path.parent_path(), skins.font_dir);
+        if (std::optional<std::string> text = tvcnet_console.take_save()) {
+            static const SDL_DialogFileFilter kText[] = {{N_("Text files"), "txt"}, {N_("All files"), "*"}};
+            bool free = false;
+            {
+                const std::lock_guard lock(file_choice.mutex);
+                free = !file_choice.showing;
+                if (free) {
+                    file_choice.showing = true;
+                    file_choice.purpose = FileChoice::Purpose::ConsoleLog;
+                }
+            }
+            if (free) {
+                console_log = std::move(*text);
+                SDL_ShowSaveFileDialog(&FileChoice::done, &file_choice, tvcnet_console.window(), file_choice.translated(kText, 2), 2, nullptr);
+            }
+        }
         if (actions.toggle_fast_tape) {
             fast_tape = !fast_tape;
             notice.show_text(false, fast_tape ? N_("fast tape: full speed while the tape moves") : N_("fast tape off: the tape runs at real speed"));
@@ -3723,6 +3769,7 @@ int main(int argc, char** argv) {
     if (audio) {
         SDL_DestroyAudioStream(audio);
     }
+    tvcnet_console.close();
     display->destroy_texture(vram_texture);
     display->destroy_texture(texture);
     if (splash != ImTextureID_Invalid) {

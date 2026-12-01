@@ -5,7 +5,9 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
+#include "frontend/common/tvcnet_journal.hpp"
 #include "tvcnet/hal.hpp"
 
 namespace freetvc {
@@ -27,6 +29,8 @@ public:
     bool online() const { return online_; }
     // On: jobs started from now on may reach this computer's own loopback addresses
     void set_allow_loopback(bool on) { allow_loopback_ = on; }
+    // Network events go there; jobs started from now on keep it alive
+    void set_journal(std::shared_ptr<TvcnetJournal> journal) { journal_ = std::move(journal); }
     // The last WIFI command's network name; the host's own connection is used either way
     const std::string& ssid() const { return ssid_; }
 
@@ -47,7 +51,10 @@ public:
 private:
     bool online_ = true;
     bool allow_loopback_ = false;
+    void note(TvcnetJournal::Way way, std::string text, bool error = false) const;
+
     std::string ssid_;
+    std::shared_ptr<TvcnetJournal> journal_;
     std::shared_ptr<Job> job_;
 };
 

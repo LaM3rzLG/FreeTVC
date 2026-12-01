@@ -456,6 +456,7 @@ void draw_tape_menu(const PlayStatus& status, PlayActions& actions) {
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("%s", tr("The host's network stands for TVCnet's WiFi; off, it answers as if it had none"));
     }
+    actions.toggle_tvcnet_console |= ImGui::MenuItem(tr("WiFi card console"), nullptr, status.tvcnet_console, status.tvcnet_socket != 0);
 }
 
 void draw_disk_menu(const PlayStatus& status, PlayActions& actions) {

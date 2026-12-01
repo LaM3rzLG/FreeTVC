@@ -100,3 +100,8 @@ működnek, az MCP-vezérlés és az időzítés ellenőrizve.
 
 ## GUI (2026-11-07)
 - Induló gépfotó és új alsó sáv (ikonok) — részletek a TERVEK.md „FOLYAMATBAN: GUI-átalakítás” részében.
+
+## Wifi kártya konzol (2026-12-01)
+- Külön ablak saját ImGui-környezettel és SDL-megjelenítővel (Macen Metal), a fő ablak OpenGL-je mellett; nyitott konzollal 99,9 % sebesség.
+- A macOS az új ablaknak adja a billentyűzetet az SDL beállítása ellenére is; a program visszaadja a fő ablaknak. Leírás: `docs/design/ui.md`.
+- Két ablaknál az osascriptben név szerint kell az ablakra hivatkozni (a `window 1` a konzol is lehet).

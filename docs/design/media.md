@@ -194,12 +194,18 @@ A WiFi modem for a tape socket: an ESP32-S3 board on the DIN plug, powered from 
 - WIFI keeps the network name and changes nothing; STATUS reports the WiFi as up and 127.0.0.1.
 - "Without a network" (`--tvcnet-offline`, the menu, `tvcnet_network = no`): every network command answers as TVCnet with no WiFi.
 
+### Log and console
+
+- `TapeTvcnet` collects the TVC's frames with a second `tvcnet::FrameReceiver`, so a request is logged before the modem carries it out; the reply is logged when the modem has made it, before it is played on the line.
+- `core/media/tvcnet_frame.*` replaces the WiFi password with stars before anything is kept: in a WIFI request everything after the first comma, in TERM's characters and their echo everything after the comma of an `AT...W` line, up to the line's end. It follows backspaces and lines cut into several frames; the AT may stand anywhere in the line, so a similar line of other text can be starred too. A hidden run is always five stars, and the frame's LEN and CHK are hidden with it. WIFI data without a comma has no password and is shown.
+- `frontend/common/tvcnet_journal.*` keeps the last 1000 entries (frames, line errors, repeats and the network's events) with the host's time; reading removes nothing, so it does not take lines from `tvcnet log`. The GUI shows it in the WiFi card console ([ui.md](ui.md#wifi-card-console)).
+
 ### Controls
 
-- GUI: the Tape menu (no TVCnet, in CH12, in CH13; on the network or not). The choice is saved in `freetvc.ini`.
+- GUI: the Tape menu (no TVCnet, in CH12, in CH13; on the network or not; the WiFi card console). The choice of socket and network is saved in `freetvc.ini`.
 - Command line (both programs): `--tvcnet [ch12|ch13]`, `--tvcnet-baud N`, `--tvcnet-t US`, `--tvcnet-offline`, `--tvcnet-loopback`.
 - `freetvc.ini`: `tvcnet` (no, ch12, ch13), `tvcnet_baud`, `tvcnet_t`, `tvcnet_network`.
-- Monitor `tvcnet [on [ch12|ch13] | off | baud n | t us | network on|off | log]`; `log` lists the frames both ways and the line errors.
+- Monitor `tvcnet [on [ch12|ch13] | off | baud n | t us | network on|off | log]`; `log` lists the frames both ways (the first 32 data bytes) and the line errors, the WiFi password as stars.
 - MCP `media`: `tvcnet_on` (`tvcnet_socket`, `baud`, `t_us`, `network`), `tvcnet_off`, `tvcnet_log`; `status` describes TVCnet.
 
 ### Checks: TVCnet

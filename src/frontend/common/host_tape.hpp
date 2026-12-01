@@ -250,6 +250,7 @@ public:
     TvcnetSettings tvcnet() const override { return tvcnet_settings_; }
     std::vector<std::string> tvcnet_log() override { return tvcnet_.take_log(); }
     std::string tvcnet_describe() const override;
+    const TvcnetJournal& tvcnet_journal() const { return *tvcnet_journal_; }
 
 private:
     bool save_disk(unsigned drive, std::string& error);
@@ -274,6 +275,7 @@ private:
 
     Machine& machine_;
     Media media_;
+    std::shared_ptr<TvcnetJournal> tvcnet_journal_ = std::make_shared<TvcnetJournal>();
     TapeTvcnet tvcnet_;
     TvcnetNetwork tvcnet_network_;
     TvcnetSettings tvcnet_settings_;
