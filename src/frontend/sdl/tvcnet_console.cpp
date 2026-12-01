@@ -208,35 +208,19 @@ void TvcnetConsole::forget_heights() {
 }
 
 void TvcnetConsole::take_entries(const TvcnetJournal& journal) {
-    const auto append = [this](Row row) {
+    for (TvcnetJournal::Entry& entry : journal.read(next_)) {
         if (rows_.size() == TvcnetJournal::kEntries) {
             errors_ -= rows_.front().entry.error ? 1 : 0;
             rows_.pop_front();
         }
-        errors_ += row.entry.error ? 1 : 0;
-        rows_.push_back(std::move(row));
-        scroll_down_ = true;
-        redraws_ = kSettleFrames;
-    };
-    if (!paused_) {
-        for (Row& row : held_) {
-            append(std::move(row));
-        }
-        held_.clear();
-    }
-    for (TvcnetJournal::Entry& entry : journal.read(next_)) {
         Row row;
         row.time = local_time(entry.time);
         entry.text = translate(entry.text);
+        errors_ += entry.error ? 1 : 0;
         row.entry = std::move(entry);
-        if (!paused_) {
-            append(std::move(row));
-            continue;
-        }
-        if (held_.size() == TvcnetJournal::kEntries) {
-            held_.pop_front();
-        }
-        held_.push_back(std::move(row));
+        rows_.push_back(std::move(row));
+        scroll_down_ = true;
+        redraws_ = kSettleFrames;
     }
 }
 
@@ -312,7 +296,7 @@ void TvcnetConsole::draw_row(Row& row, const Skin& skin, float way_x, float text
     ImGui::PushStyleColor(ImGuiCol_Text, entry.error ? colour : text);
     ImGui::TextUnformatted(entry.text.c_str());
     ImGui::PopStyleColor();
-    if (details_ && !entry.hex.empty()) {
+    if (!entry.hex.empty()) {
         ImGui::SetCursorPosX(way_x);
         ImGui::PushStyleColor(ImGuiCol_Text, muted);
         ImGui::TextUnformatted(entry.hex.c_str());
@@ -338,17 +322,13 @@ void TvcnetConsole::draw(const Skin& skin) {
     ImGui::PopStyleVar();
 
     ImGui::TextUnformatted(settings_shown_.c_str());
-    std::string counts = tr_format("lines: %u, errors: %u", static_cast<unsigned>(rows_.size()), errors_);
-    if (!held_.empty()) {
-        counts += tr_format(", waiting: %u", static_cast<unsigned>(held_.size()));
-    }
+    const std::string counts = tr_format("lines: %u, errors: %u", static_cast<unsigned>(rows_.size()), errors_);
     ImGui::SameLine(std::max(0.0f, ImGui::GetWindowWidth() - ImGui::CalcTextSize(counts.c_str()).x - ImGui::GetStyle().WindowPadding.x));
     ImGui::TextUnformatted(counts.c_str());
 
     const ImGuiStyle& style = ImGui::GetStyle();
-    const float below = ImGui::GetFrameHeightWithSpacing();
     ImGui::PushStyleColor(ImGuiCol_ChildBg, vec(skin.panel_light ? skin.putty : skin.panel));
-    ImGui::BeginChild("##log", {0.0f, -below}, ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+    ImGui::BeginChild("##log", {0.0f, 0.0f}, ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_AlwaysVerticalScrollbar);
     // The proportional font: the data font is too wide for a narrow window
     ImGui::PushFont(fonts_.ui, skin.font_ui_size * kTextPart);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {style.ItemSpacing.x, kRowGap * scale_});
@@ -382,41 +362,7 @@ void TvcnetConsole::draw(const Skin& skin) {
     ImGui::EndChild();
     ImGui::PopStyleColor();
 
-    if (ImGui::Button(details_ ? tr("Short") : tr("Details"))) {
-        details_ = !details_;
-        scroll_down_ = true;
-        forget_heights();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(paused_ ? trc("console", "Continue") : trc("console", "Pause"))) {
-        paused_ = !paused_;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(trc("console", "Clear"))) {
-        rows_.clear();
-        errors_ = 0;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(tr("Save...")) && !rows_.empty()) {
-        save_ = log_text();
-    }
     ImGui::End();
 }
-
-std::string TvcnetConsole::log_text() const {
-    std::string text;
-    for (const Row& row : rows_) {
-        text += row.time + "  " + way_name(row.entry.way) + "  " + row.entry.text + "\n";
-        if (details_ && !row.entry.hex.empty()) {
-            text += "    " + row.entry.hex + "\n";
-            if (!row.entry.content.empty()) {
-                text += "    \"" + row.entry.content + "\"\n";
-            }
-        }
-    }
-    return text;
-}
-
-std::optional<std::string> TvcnetConsole::take_save() { return std::exchange(save_, std::nullopt); }
 
 }  // namespace freetvc::sdl

@@ -29,16 +29,12 @@ public:
     bool open(SDL_Window* main, std::string& error);
     void close();
     bool is_open() const { return window_ != nullptr; }
-    SDL_Window* window() const { return window_; }
 
     // True for this window's events: nothing else may see them
     bool handle_event(const SDL_Event& event);
     // Takes the new entries and redraws when something changed, at most 30 times a second
     void update(const TvcnetJournal& journal, const TvcnetSettings& settings, const Skin& skin,
                 const std::filesystem::path& skin_dir, const std::filesystem::path& font_dir);
-
-    // The text to save, after a press of Save
-    std::optional<std::string> take_save();
 
 private:
     struct Row {
@@ -50,7 +46,6 @@ private:
     void take_entries(const TvcnetJournal& journal);
     void draw(const Skin& skin);
     void draw_row(Row& row, const Skin& skin, float way_x, float text_x);
-    std::string log_text() const;
     void forget_heights();
 
     SDL_Window* window_ = nullptr;
@@ -68,13 +63,9 @@ private:
 
     std::uint64_t next_ = 0;    // the journal's next entry
     std::deque<Row> rows_;
-    std::deque<Row> held_;      // came while paused
     unsigned errors_ = 0;
-    bool details_ = true;
-    bool paused_ = false;
     bool scroll_down_ = true;
     float width_ = 0.0f;
-    std::optional<std::string> save_;
     std::string settings_shown_;
 };
 

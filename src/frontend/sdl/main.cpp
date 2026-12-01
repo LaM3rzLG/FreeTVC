@@ -309,7 +309,7 @@ struct FileChoice {
     // SD Dual card image, a new SD card's files and then its image
     enum class Purpose {
         Program, Tape, Record, Cart, SnapshotSave, SnapshotLoad, Disk, Pendrive, Flash, SdCard, MultiCartFiles, MultiCartImage,
-        SdImage, SdNewFiles, SdNewImage, PrinterFile, SerialSend, SerialCapture, Symbols, RomDir, DiskRom, VideoDir, ShotDir, ConsoleLog
+        SdImage, SdNewFiles, SdNewImage, PrinterFile, SerialSend, SerialCapture, Symbols, RomDir, DiskRom, VideoDir, ShotDir
     };
     std::mutex mutex;
     bool showing = false;
@@ -1015,7 +1015,6 @@ int main(int argc, char** argv) {
     set_title();
     freetvc::sdl::TvcnetConsole tvcnet_console;
     bool tvcnet_was_plugged = false;
-    std::string console_log;  // waits for the file dialog
 
     // Bench's layout lives beside freetvc.ini, so a portable folder keeps both
     const fs::path settings_dir = settings.path.empty() ? user_dir : settings.path.parent_path();
@@ -2305,16 +2304,6 @@ int main(int argc, char** argv) {
                     } else {
                         notice.set(error, true);
                     }
-                } else if (file_choice.purpose == FileChoice::Purpose::ConsoleLog) {
-                    std::ofstream out(fs::path(path), std::ios::binary);
-                    out << console_log;
-                    out.close();
-                    if (out) {
-                        notice.show(false, "WiFi card console saved to %s", fs::path(path).filename().string().c_str());
-                    } else {
-                        notice.show(true, "cannot write %s", path.c_str());
-                    }
-                    console_log.clear();
                 } else if (file_choice.purpose == FileChoice::Purpose::SerialSend) {
                     if (tape.serial_queue_file(path, error)) {
                         notice.show(false, "serial: %s queued for the TVC", fs::path(path).filename().string().c_str());
@@ -3622,22 +3611,6 @@ int main(int argc, char** argv) {
         }
         tvcnet_console.update(tape.tvcnet_journal(), tape.tvcnet(), skins.file_skin,
                               skins.path.empty() ? skins.font_dir : skins.path.parent_path(), skins.font_dir);
-        if (std::optional<std::string> text = tvcnet_console.take_save()) {
-            static const SDL_DialogFileFilter kText[] = {{N_("Text files"), "txt"}, {N_("All files"), "*"}};
-            bool free = false;
-            {
-                const std::lock_guard lock(file_choice.mutex);
-                free = !file_choice.showing;
-                if (free) {
-                    file_choice.showing = true;
-                    file_choice.purpose = FileChoice::Purpose::ConsoleLog;
-                }
-            }
-            if (free) {
-                console_log = std::move(*text);
-                SDL_ShowSaveFileDialog(&FileChoice::done, &file_choice, tvcnet_console.window(), file_choice.translated(kText, 2), 2, nullptr);
-            }
-        }
         if (actions.toggle_fast_tape) {
             fast_tape = !fast_tape;
             notice.show_text(false, fast_tape ? N_("fast tape: full speed while the tape moves") : N_("fast tape off: the tape runs at real speed"));

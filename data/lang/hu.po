@@ -3823,10 +3823,6 @@ msgstr "a tvcnet_t értéke 20 és 10000 között"
 msgid "WiFi card console"
 msgstr "Wifi kártya konzol"
 
-#, c-format
-msgid "WiFi card console saved to %s"
-msgstr "Wifi kártya konzol mentve: %s"
-
 msgid "TVC > card"
 msgstr "TVC > kártya"
 
@@ -3849,22 +3845,6 @@ msgstr "%s, %u baud, háló: %s"
 #, c-format
 msgid "lines: %u, errors: %u"
 msgstr "sorok: %u, hibák: %u"
-
-#, c-format
-msgid ", waiting: %u"
-msgstr ", várakozik: %u"
-
-msgid "Short"
-msgstr "Rövid"
-
-msgid "Details"
-msgstr "Részletes"
-
-msgid "Save..."
-msgstr "Mentés..."
-
-msgid "Text files"
-msgstr "Szövegfájlok"
 
 #, c-format
 msgid "%s, %u bytes"
@@ -3945,15 +3925,3 @@ msgstr "WiFi-név megjegyezve: %s (a gép hálózatát használja)"
 #, c-format
 msgid "download starts: %s"
 msgstr "letöltés indul: %s"
-
-msgctxt "console"
-msgid "Continue"
-msgstr "Folytatás"
-
-msgctxt "console"
-msgid "Pause"
-msgstr "Megállítás"
-
-msgctxt "console"
-msgid "Clear"
-msgstr "Törlés"

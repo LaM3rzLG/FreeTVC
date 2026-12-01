@@ -51,7 +51,7 @@ A TVCnet hardvere, protokollja és firmware-je: https://github.com/Deybacsi/TVCn
   `hayes.cpp` és `hayes.hpp` a `third_party/tvcnet/` mappában van, a fordítás a firmware fájljai helyett ezeket használja
   (`cmake/TvcnetFixes.cmake`). Ha a firmware-ben ezek a fájlok megváltoznak, a konfigurálás leáll. A TVCnet repóban (az ESP-n) még nincs benne.
 - KÉSZ (2026-12-01): Wifi kártya konzol (külön ablak, a kártyával nyílik és csukódik; `TvcnetJournal`, `TvcnetConsole`); a WiFi-jelszó
-  csillagos, a `tvcnet log`-ban is (`tvcnet_frame.*`). Macen kipróbálva; HÁTRA: a gombok, a mentés és a menüpont, Windows, Linux, SDL-megjelenítő.
+  csillagos, a `tvcnet log`-ban is (`tvcnet_frame.*`). Macen kipróbálva; HÁTRA: Windows, Linux, SDL-megjelenítő.
 - Később: a valódi TVC időzítési határainak mérése (PROTOKOLL 9. fejezet).
 
 ## Játékmentések (megbeszélve 2026-11-07; alap kész az 1.3.0-ban)

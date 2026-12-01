@@ -319,7 +319,7 @@ A WiFi modem that plugs into a tape socket: the TVC sends requests as a UART on 
 - `--tvcnet-baud N` (default 2400) and `--tvcnet-t US` (default 250) must match the TVC program; `--tvcnet-offline` or *TVCnet on the network* switched off makes TVCnet answer as if it had no WiFi.
 - TVC programs can reach the internet and your local network through TVCnet, but not this computer's own addresses (127.0.0.1, `localhost`): servers there, freeTVC's monitor among them, often trust every local program. To test with a server on this computer, start freeTVC with `--tvcnet-loopback` and run only programs you trust; it is not saved. Services this computer offers on the local network can be reached either way.
 - Web pages are fetched directly, without a proxy.
-- The **WiFi card console** opens beside the main window when TVCnet is plugged in and closes when it is unplugged; the cassette's menu opens it again. It shows every request and reply with its bytes, the network's events and any line errors. *Short* hides the bytes, *Pause* holds new lines back, *Save...* writes the lines to a text file. The WiFi password is shown as stars; everything else is readable, so a saved file can hold personal data.
+- The **WiFi card console** opens beside the main window when TVCnet is plugged in and closes when it is unplugged; the cassette's menu opens it again. It shows every request and reply with its bytes, the network's events and any line errors. The WiFi password is shown as stars; everything else is readable.
 - The text monitor's `tvcnet log` lists the frames both ways and any line errors, the WiFi password as stars, which helps when writing the TVC side.
 
 ## 5. Expansion cards
