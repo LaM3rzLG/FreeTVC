@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.4 — 2026-11-19
+
+### New
+
+- **TVCnet, the tape-port WiFi module**: plugs into a tape socket (the cassette's menu, `--tvcnet`, or `tvcnet` in `freetvc.ini`). TVC programs written for it can fetch web pages and open TCP connections over the computer's network; a Hayes modem mode serves terminal programs. They cannot reach the computer's own addresses (127.0.0.1) unless freeTVC is started with `--tvcnet-loopback`. See the user guide, section 4.9.
+- **WiFi card console**: a window that opens beside freeTVC when TVCnet is plugged in and shows every message between the TVC, TVCnet and the network, with its bytes. The WiFi password is starred, in the monitor's and MCP's TVCnet log too.
+
+### Fixed
+
+- **The window grew while it was dragged**: on Linux (seen under Cinnamon) moving the window by its title bar made it taller and taller, until its bottom left the screen. The window now keeps its size when moved.
+- **The `deck` skin's strip was smaller** than the `bronze` one's (30 points high instead of 45, with smaller text): the built-in skin values, which every skin starts from, now match `bronze.skin`.
+- **Hungarian UI**: the video recording's ffmpeg messages are translated.
+
 ## 1.3.3 — 2026-11-09
 
 ### Changed
