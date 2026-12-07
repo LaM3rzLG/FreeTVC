@@ -7,12 +7,15 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <random>
 #include <system_error>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
+#include <cerrno>
+#include <csignal>
 #include <fcntl.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -97,8 +100,11 @@ std::wstring quote(const std::wstring& arg) {
 }
 #endif
 
-// Runs `program` with `args`, its output and errors into `log`; the exit code, or nothing if it could not start
-std::optional<int> run(const fs::path& program, const std::vector<std::string>& args, const fs::path& log) {
+constexpr unsigned kCancelPollMs = 20;
+
+// See run_program
+std::optional<int> run(const fs::path& program, const std::vector<std::string>& args, const fs::path& log,
+                       const std::atomic<bool>* cancel = nullptr) {
 #if defined(_WIN32)
     std::wstring command = quote(program.wstring());
     for (const std::string& a : args) {
@@ -122,12 +128,18 @@ std::optional<int> run(const fs::path& program, const std::vector<std::string>& 
     if (!started) {
         return std::nullopt;
     }
-    WaitForSingleObject(pi.hProcess, INFINITE);
+    bool cancelled = false;
+    while (WaitForSingleObject(pi.hProcess, cancel && !cancelled ? kCancelPollMs : INFINITE) == WAIT_TIMEOUT) {
+        if (cancel->load()) {
+            cancelled = true;
+            TerminateProcess(pi.hProcess, 1);
+        }
+    }
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    return static_cast<int>(code);
+    return cancelled ? std::nullopt : std::optional<int>(static_cast<int>(code));
 #else
     std::vector<std::string> owned{program.string()};
     owned.insert(owned.end(), args.begin(), args.end());
@@ -147,7 +159,25 @@ std::optional<int> run(const fs::path& program, const std::vector<std::string>& 
         return std::nullopt;
     }
     int status = 0;
-    if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status)) {
+    bool cancelled = false;
+    for (;;) {
+        const pid_t ended = waitpid(pid, &status, cancel && !cancelled ? WNOHANG : 0);
+        if (ended == pid) {
+            break;
+        }
+        if (ended < 0 && errno != EINTR) {
+            return std::nullopt;
+        }
+        if (ended == 0) {
+            if (cancel->load()) {
+                cancelled = true;
+                kill(pid, SIGKILL);
+            } else {
+                usleep(kCancelPollMs * 1000);
+            }
+        }
+    }
+    if (cancelled || !WIFEXITED(status)) {
         return std::nullopt;
     }
     return WEXITSTATUS(status);
@@ -252,6 +282,33 @@ std::string sha256_hex(std::span<const std::uint8_t> bytes) {
     return hex;
 }
 
+std::optional<int> run_program(const fs::path& program, const std::vector<std::string>& args, const fs::path& log,
+                               const std::atomic<bool>* cancel) {
+    return run(program, args, log, cancel);
+}
+
+fs::path make_private_temp_dir() {
+    std::error_code ec;
+    const fs::path base = fs::temp_directory_path(ec);
+    if (ec) {
+        return {};
+    }
+#if defined(_WIN32)
+    // %TEMP% is the user's own folder; create_directory is false for a name already there
+    std::random_device random;
+    for (int i = 0; i < 16; ++i) {
+        const fs::path dir = base / ("freetvc-" + std::to_string(random()) + "-" + std::to_string(random()));
+        if (fs::create_directory(dir, ec)) {
+            return dir;
+        }
+    }
+    return {};
+#else
+    std::string name = (base / "freetvc-XXXXXX").string();
+    return mkdtemp(name.data()) ? fs::path(name) : fs::path();
+#endif
+}
+
 CurlCheck find_curl() {
     CurlCheck check;
 #if defined(_WIN32)
@@ -299,10 +356,14 @@ CurlCheck find_curl() {
 #endif
         return check;
     }
-    const fs::path log = fs::temp_directory_path(ec) / "freetvc-curl-version.txt";
-    const auto code = run(check.program, {"--version"}, log);
-    check.version = first_line(log);
-    fs::remove(log, ec);
+    const fs::path temp = make_private_temp_dir();
+    if (temp.empty()) {
+        check.problem = msg("cannot create a temporary folder");
+        return check;
+    }
+    const auto code = run(check.program, {"--version"}, temp / "version.txt");
+    check.version = first_line(temp / "version.txt");
+    fs::remove_all(temp, ec);
     if (!code || *code != 0 || check.version.rfind("curl ", 0) != 0) {
         check.problem = check.version.empty() ? msg("%s does not run as curl", check.program.string().c_str())
                                               : msg("%s does not run as curl (%s)", check.program.string().c_str(), check.version.c_str());
