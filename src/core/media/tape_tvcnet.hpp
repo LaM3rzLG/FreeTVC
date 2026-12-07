@@ -12,6 +12,7 @@
 
 #include "core/media/tvcnet_frame.hpp"
 #include "tvcnet/modem.hpp"
+#include "tvcnet/speed.hpp"
 
 namespace freetvc {
 
@@ -19,8 +20,8 @@ namespace freetvc {
 struct TvcnetSettings {
     bool plugged = false;
     std::uint8_t socket = 0x80;  // the motor bit of its socket: 80h CH12, 40h CH13
-    unsigned baud = 2400;
-    unsigned t_us = 250;         // the reply line code's T
+    unsigned baud = 2400;        // speed mode 0's UART
+    unsigned t_us = 250;         // speed mode 0's reply line code T
     bool network = true;         // the host's network stands for TVCnet's WiFi
     bool loopback = false;       // that network includes the host's own loopback addresses
 };
@@ -59,10 +60,12 @@ public:
     void set_observer(TvcnetObserver* observer) { observer_ = observer; }
     void set_socket(std::uint8_t motor_bit) { socket_ = motor_bit; }
     std::uint8_t socket() const { return socket_; }
-    void set_baud(unsigned baud) { baud_ = baud ? baud : kDefaultBaud; }
+    // Speed mode 0's UART and line code; modes 1 and 2 are the firmware's (tvcnet::kSpeedModes)
+    void set_baud(unsigned baud);
     unsigned baud() const { return baud_; }
     void set_line_code(const tvcnet::LineCode& code);
-    const tvcnet::LineCode& line_code() const { return modem_.config().line; }
+    const tvcnet::LineCode& line_code() const { return base_line_; }
+    std::uint8_t speed() const { return modem_.speed(); }
     // Power-on state: the line idle, nothing received or waiting.
     void reset();
 
@@ -81,6 +84,8 @@ private:
     void receive_until(std::uint64_t tick);
     std::uint64_t sample_tick(unsigned index) const;
     void take_byte(std::uint8_t byte, std::uint64_t now_us);
+    void follow_speed(std::uint64_t tick, bool low);
+    void set_speed(std::uint8_t speed);
 
     void send(const std::vector<std::uint32_t>& halfperiods, std::uint64_t start_us) override;
     bool sending() const override { return !edges_.empty(); }
@@ -95,6 +100,9 @@ private:
     TvcnetObserver* observer_ = nullptr;
     std::uint8_t socket_ = kSocketCh12;
     unsigned baud_ = kDefaultBaud;
+    unsigned rx_baud_ = kDefaultBaud;  // the receiver's, by the current request's speed mode
+    tvcnet::LineCode base_line_;
+    tvcnet::SpeedDetector speed_;
     std::uint64_t now_ = 0;
 
     bool line_low_ = false;   // the motor line, TVC -> TVCnet

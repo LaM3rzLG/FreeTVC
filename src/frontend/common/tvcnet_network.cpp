@@ -348,7 +348,7 @@ void TvcnetNetwork::close() {
 
 std::uint8_t TvcnetNetwork::tcp_open(std::string_view host, std::uint16_t port) {
     close();
-    if (host.empty() || host.size() > 253) {
+    if (host.empty() || host.size() > 253 || port == 0) {  // port 0: a bookmark name, which freeTVC has none of
         return st::kErrParam;
     }
     if (!online_) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // TVCnet without ROMs (design/media.md "TVCnet"): the UART on a motor line, the replies on
-// the tape input, the sockets shared with the deck, a clock restart.
+// the tape input, the sockets shared with the deck, a clock restart, the speed modes.
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -12,6 +12,7 @@
 #include "tvcnet/codes.hpp"
 #include "tvcnet/frame.hpp"
 #include "tvcnet/line_code.hpp"
+#include "tvcnet/speed.hpp"
 
 namespace {
 
@@ -58,7 +59,7 @@ struct Reply {
 };
 
 // Samples the tape input every 8 us like a polling TVC until it has been quiet for 20 ms
-Reply listen(freetvc::TapePort& port, std::uint64_t& tick) {
+Reply listen(freetvc::TapePort& port, std::uint64_t& tick, const tvcnet::LineCode& code = tvcnet::LineCode{}) {
     Reply reply;
     std::vector<std::uint32_t> halves;
     bool level = port.tape_input(tick);
@@ -77,7 +78,7 @@ Reply listen(freetvc::TapePort& port, std::uint64_t& tick) {
             quiet_until = tick + kTicksPerSecond / 50;
         }
     }
-    reply.bytes = tvcnet::decode_line(tvcnet::LineCode{}, halves, tvcnet::kSyncToTvc);
+    reply.bytes = tvcnet::decode_line(code, halves, tvcnet::kSyncToTvc);
     return reply;
 }
 
@@ -160,6 +161,37 @@ void test_no_network_and_restart() {
     check(reply.bytes.size() == 4 && reply.bytes[1] == tvcnet::status::kOk, "PING at 9600 baud");
 }
 
+// The TVC's speed modes as tvcnet.inc sends them, the reply in the mode's line code, and mode 0 in between
+void test_speed_modes() {
+    freetvc::TapeDeck deck;
+    freetvc::TapeTvcnet tvcnet;
+    freetvc::TapeSockets sockets(deck);
+    sockets.plug(&tvcnet);
+    std::uint64_t tick = 1000;
+    std::uint8_t bit = 0;
+    for (const std::uint8_t mode : {1, 2, 0, 2}) {
+        const unsigned baud = tvcnet::kSpeedModes[mode].baud;
+        if (mode != 0) {
+            send_uart(sockets, tick, {tvcnet::kSyncFromTvc}, baud, 0x80);
+            tick += 4 * kTicksPerSecond / baud;  // tvcnet.inc: a 4-bit gap after the A5h lost to the switch
+        }
+        send_uart(sockets, tick, frame(bit | tvcnet::cmd::kEcho, "Mode"), baud, 0x80);
+        const Reply reply = listen(sockets, tick, tvcnet::line_code_for(mode));
+        const std::string name = "mode " + std::to_string(mode);
+        check(tvcnet.speed() == mode, name + " is found from the first pulse");
+        check(reply.bytes.size() == 7 && reply.bytes[1] == bit && std::string(reply.bytes.begin() + 2, reply.bytes.end() - 1) == "Mode",
+              name + ": ECHO comes back in the mode's line code");
+        bit ^= 0x80;
+    }
+    check(tvcnet.stats().bad_frames == 0, "the lost first A5h breaks no frame");
+    // Another mode 0 baud rate turns the modes off: a fast first pulse is a byte at that rate
+    tvcnet.set_baud(9600);
+    tick += kTicksPerSecond / 10;
+    send_uart(sockets, tick, frame(bit | tvcnet::cmd::kPing), 9600, 0x80);
+    const Reply reply = listen(sockets, tick);
+    check(tvcnet.speed() == 0 && reply.bytes.size() == 4 && reply.bytes[1] == tvcnet::status::kOk, "at 9600 baud the modes are off");
+}
+
 }  // namespace
 
 int main() {
@@ -167,6 +199,7 @@ int main() {
     test_echo_with_skew();
     test_sockets_and_errors();
     test_no_network_and_restart();
+    test_speed_modes();
     if (g_failures) {
         std::printf("%d failure(s)\n", g_failures);
         return 1;

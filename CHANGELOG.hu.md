@@ -7,6 +7,7 @@ A teljes, angol nyelvű változásnapló: [CHANGELOG.md](CHANGELOG.md).
 ### Új
 
 - **TVCnet, a magnóportos WiFi modul**: magnóaljzatba dugható (a kazetta menüjéből, a `--tvcnet` kapcsolóval vagy a `freetvc.ini` `tvcnet` kulcsával). A hozzá írt TVC-programok a számítógép hálózatán át weboldalakat tölthetnek le és TCP-kapcsolatot nyithatnak, a terminálprogramokhoz Hayes modemként is működik. A számítógép saját címeit (127.0.0.1) csak akkor érik el, ha a freeTVC a `--tvcnet-loopback` kapcsolóval indul. Leírás: a felhasználói kézikönyv 4.9. pontja (angolul).
+- **A TVCnet sebességmódjai**: ahogy a valódi modul a 0.2.0-s firmware-től, a TVCnet követi a TVC-program által választott sebességet (2400, 9384 vagy 18064 baud, a válasz is ehhez igazodik), így a gyorsabb programok is működnek.
 - **Wifi kártya konzol**: a TVCnet bedugásakor a freeTVC mellett megnyíló ablak, amely a TVC, a TVCnet és a hálózat minden üzenetét mutatja, a bájtokkal együtt. A WiFi-jelszó csillagozva látszik, a monitor és az MCP TVCnet-naplójában is.
 
 ### Javítva

@@ -50,6 +50,9 @@ A TVCnet hardvere, protokollja és firmware-je: https://github.com/Deybacsi/TVCn
 - KÉSZ (2026-11-30): a Hayes mód nem veszít bájtot, ha tele a küldési sor (`BUSY`): a bájtok várnak, 4096 fölött bont (`NO CARRIER`). A javított
   `hayes.cpp` és `hayes.hpp` a `third_party/tvcnet/` mappában van, a fordítás a firmware fájljai helyett ezeket használja
   (`cmake/TvcnetFixes.cmake`). Ha a firmware-ben ezek a fájlok megváltoznak, a konfigurálás leáll. A TVCnet repóban (az ESP-n) még nincs benne.
+- KÉSZ (2026-12-07): a rögzítés a TVCnet v0.2.0-ra került (`2cdad6a`). A Hayes-javítás benne van a firmware-ben, ezért a `third_party/tvcnet/`
+  másolat és a `cmake/TvcnetFixes.cmake` törölve. Új: a három sebességmód (2400 / 9384 / 18064 baud, T = 250 / 100 / 50 µs; a kérés első
+  impulzusából), a félkész keret eldobása új kérésnél, a CALIB élrögzítése, és a könyvjelzőnév (0-s port) paraméterhibát ad.
 - KÉSZ (2026-12-01): Wifi kártya konzol (külön ablak, a kártyával nyílik és csukódik; `TvcnetJournal`, `TvcnetConsole`); a WiFi-jelszó
   csillagos, a `tvcnet log`-ban is (`tvcnet_frame.*`). Macen kipróbálva; HÁTRA: Windows, Linux, SDL-megjelenítő.
 - Később: a valódi TVC időzítési határainak mérése (PROTOKOLL 9. fejezet).

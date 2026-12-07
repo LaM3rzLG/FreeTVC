@@ -29,16 +29,34 @@ std::optional<std::uint8_t> parse_tvcnet_socket(std::string_view name) {
 
 const char* tvcnet_socket_name(std::uint8_t motor_bit) { return motor_bit == 0x40 ? "ch13" : "ch12"; }
 
-TapeTvcnet::TapeTvcnet() : modem_(*this, nullptr) {}
+TapeTvcnet::TapeTvcnet() : modem_(*this, nullptr), base_line_(modem_.config().line) {}
+
+void TapeTvcnet::set_baud(unsigned baud) {
+    baud_ = baud ? baud : kDefaultBaud;
+    set_speed(0);
+}
 
 void TapeTvcnet::set_line_code(const tvcnet::LineCode& code) {
-    tvcnet::ModemConfig config = modem_.config();
-    config.line = code;
-    modem_.set_config(config);
+    base_line_ = code;
+    if (modem_.speed() == 0) {
+        tvcnet::ModemConfig config = modem_.config();
+        config.line = code;
+        modem_.set_config(config);
+    }
+}
+
+void TapeTvcnet::set_speed(std::uint8_t speed) {
+    modem_.set_speed(speed);
+    if (speed == 0) {
+        set_line_code(base_line_);
+    }
+    rx_baud_ = speed == 0 ? baud_ : tvcnet::kSpeedModes[speed].baud;
 }
 
 void TapeTvcnet::reset() {
     modem_.reset();
+    speed_.reset();
+    set_speed(0);
     watch_.reset();
     secrets_.reset();
     request_ = {};
@@ -51,7 +69,7 @@ void TapeTvcnet::reset() {
 }
 
 std::uint64_t TapeTvcnet::sample_tick(unsigned index) const {
-    return start_ + (2 * index + 1) * kTicksPerSecond / (2 * baud_);
+    return start_ + (2 * index + 1) * kTicksPerSecond / (2 * rx_baud_);
 }
 
 void TapeTvcnet::receive_until(std::uint64_t tick) {
@@ -141,6 +159,18 @@ void TapeTvcnet::motor(std::uint64_t tick, std::uint8_t motors) {
     now_ = tick;
     receive_until(tick);
     const bool low = (motors & socket_) != 0;
+    if (modem_.capturing()) {
+        sync(tick);
+        if (low != line_low_) {
+            modem_.on_motor_edge(tick * 160, !low);  // half-T ticks in ns
+        }
+        receiving_ = false;
+        line_low_ = low;
+        return;
+    }
+    if (low != line_low_) {
+        follow_speed(tick, low);
+    }
     if (low && !line_low_ && !receiving_) {
         receiving_ = true;
         start_ = tick;
@@ -149,6 +179,23 @@ void TapeTvcnet::motor(std::uint64_t tick, std::uint8_t motors) {
     }
     line_low_ = low;
     sync(tick);
+}
+
+// As the firmware: mode 0 at a new request, the mode's baud rate after its first low pulse (only at 2400 baud)
+void TapeTvcnet::follow_speed(std::uint64_t tick, bool low) {
+    const std::uint64_t us = to_us(tick);
+    const bool fresh = speed_.idle(us);
+    const int speed = speed_.edge(us, !low);
+    if (low && fresh) {
+        rx_baud_ = baud_;
+        modem_.on_request_start(us);
+    }
+    if (speed >= 0 && baud_ == kDefaultBaud) {
+        set_speed(static_cast<std::uint8_t>(speed));
+        if (speed != 0) {
+            receiving_ = false;  // the real module loses this first A5h to the switch too
+        }
+    }
 }
 
 void TapeTvcnet::send(const std::vector<std::uint32_t>& halfperiods, std::uint64_t start_us) {
