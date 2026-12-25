@@ -63,7 +63,7 @@ Mc6845::Output Mc6845::step() {
         hde_ = true;
         end_of_line();
     } else {
-        ++h_;
+        h_ = (h_ + 1) & 0xFF;  // R0 written below the current column: the 8-bit counter runs round
         ma_ = (ma_ + 1) & 0x3FFF;
     }
     if (h_ == regs_[1]) {

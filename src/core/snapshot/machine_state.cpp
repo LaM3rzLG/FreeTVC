@@ -169,6 +169,7 @@ void Video::load(ChunkReader& r) {
     border_ = r.u8();
     r.bytes(palette_);
     mode_ = r.u8();
+    beam_dots_ = BeamDots::None;
     next_slot_ = r.u64();
     vblank_ = r.boolean();
     last_hsync_ = r.boolean();

@@ -32,6 +32,7 @@ void Video::power_on() {
     border_ = 0;
     palette_.fill(0);
     mode_ = 0;
+    beam_dots_ = BeamDots::None;
     next_slot_ = 2;
     vblank_ = false;
     last_hsync_ = false;
@@ -45,9 +46,32 @@ void Video::power_on() {
     frame_count_ = 0;
 }
 
-void Video::set_border(std::uint8_t value) { border_ = igrb_odd(value); }
+void Video::set_border(std::uint8_t value) {
+    border_ = igrb_odd(value);
+    recolour();
+}
 
-void Video::set_palette(unsigned index, std::uint8_t value) { palette_[index & 3] = igrb_even(value); }
+void Video::set_palette(unsigned index, std::uint8_t value) {
+    palette_[index & 3] = igrb_even(value);
+    recolour();
+}
+
+void Video::set_mode(std::uint8_t value) {
+    mode_ = value & 3;
+    recolour();
+}
+
+void Video::recolour() {
+    if (beam_dots_ == BeamDots::None) {
+        return;
+    }
+    std::uint8_t* px = &work_.pixels[beam_offset_];
+    if (beam_dots_ == BeamDots::Border) {
+        std::fill_n(px, 8, border_);
+    } else {
+        decode(beam_byte_, mode_, palette_, px);
+    }
+}
 
 unsigned Video::advance_to(std::uint64_t ticks, std::span<const std::uint8_t, kBankSize> vram, VideoOverlay* overlay) {
     unsigned pulses = 0;
@@ -78,20 +102,32 @@ bool Video::step_character(std::span<const std::uint8_t, kBankSize> vram, VideoO
     }
     last_ma9_ = ma9;
 
+    beam_dots_ = BeamDots::None;
     if (beam_x_ < kLineChars && beam_y_ < static_cast<unsigned>(Framebuffer::kHeight)) {
-        std::uint8_t* px = &work_.pixels[static_cast<std::size_t>(beam_y_) * Framebuffer::kWidth + beam_x_ * 8];
+        beam_offset_ = static_cast<std::size_t>(beam_y_) * Framebuffer::kWidth + beam_x_ * 8;
+        std::uint8_t* px = &work_.pixels[beam_offset_];
         if (vblank_ || out.hsync) {
             // Horizontal blanking taken as the 6845 HSYNC width; the real pulse comes from a 74LS123 (❓)
             std::fill_n(px, 8, Framebuffer::kBlank);
         } else if (!out.display) {
             std::fill_n(px, 8, border_);
+            beam_dots_ = BeamDots::Border;
         } else {
-            decode(vram[vram_address(out.ma, out.ra)], mode_, palette_, px);
+            beam_byte_ = vram[vram_address(out.ma, out.ra)];
+            decode(beam_byte_, mode_, palette_, px);
+            beam_dots_ = BeamDots::Paper;
             paper = px;
         }
     }
     if (overlay) {
+        std::array<std::uint8_t, 8> before{};
+        if (paper) {
+            std::copy_n(paper, before.size(), before.begin());
+        }
         overlay->video_character(out.display, out.vsync, mode_, paper);
+        if (paper && !std::equal(before.begin(), before.end(), paper)) {
+            beam_dots_ = BeamDots::None;
+        }
     }
     if (++beam_x_ >= kMaxLineChars) {
         new_line();
@@ -147,6 +183,9 @@ void Video::new_line() {
         beam_y_ = 0;
     } else {
         ++beam_y_;
+    }
+    if (beam_y_ == kBlankLines) {
+        vblank_ = false;
     }
     frame_pending_ = false;
 }

@@ -2,6 +2,26 @@
 
 A teljes, angol nyelvű változásnapló: [CHANGELOG.md](CHANGELOG.md).
 
+## 1.3.4 — 2026-12-26
+
+### Javítva
+
+- **Osztott képernyő és scroll a CRTC-vel**: azoknál a programoknál, amelyek minden képben átírják a 6845-öt, szétcsúszott a kép (`claude2.cas`), vagy oda nem illő sorok látszottak a tetején (PDREAMS). A sor és a kép vége most a képsor elején dől el, és a kiegyenlítő sorok (R5) külön karaktersornak számítanak.
+- **Színváltás a képsor közben**: a paletta, a keret és a grafikus mód írása most már az éppen rajzolt karakteren is látszik, nem csak a következőtől. Emiatt volt az AnyShow TVC néhány képén több száz hibás képpont.
+- **Fekete kép a kereten futó effekteknél** (BORDERLINES): ha egy program csak a keretet mutatja (R1 = 0), a kép végig sötét maradt.
+- **Végleg eltűnő kép**, ha egy program akkor rövidítette le a sort (R0), amikor a sugár már az új sorvégen túl járt.
+
+### Letöltések
+
+| Fájl | Mire |
+|---|---|
+| `freeTVC-1.3.4-windows-x64.zip` | 64 bites Windows: bárhová kicsomagolható, a `freetvc.exe` indítja. A program nincs aláírva, ezért a SmartScreen első indításkor figyelmeztethet. |
+| `freeTVC-1.3.4-linux-x86_64.tar.gz` | 64 bites Linux: Ubuntu 24.04 LTS vagy újabb (Debian 13, Fedora 40 vagy újabb is jó): kicsomagolás után terminálban `./freetvc`. |
+| `freeTVC-1.3.4-macos-arm64.zip` | macOS 13 vagy újabb, Apple Silicon (M1 és újabb): kicsomagolás után `freetvc`. |
+| `freeTVC-1.3.4-macos-x86_64.zip` | macOS 13 vagy újabb, Intel. |
+| `SHA256SUMS`, `SHA256SUMS-macos` | az archívumok ellenőrzőösszegei |
+| `ffmpeg-*.tar.xz`, `x264-*.tar.bz2` | a mellékelt ffmpeg forrásai (GPL) |
+
 ## 1.3.3 — 2026-11-09
 
 ### Változott

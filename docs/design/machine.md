@@ -133,7 +133,7 @@ The Centronics interface on the main board ([HW] §3.3.4 and p.133, [OS] ch. 12,
 
 - Write masks per the MC6845 data sheet; R16/R17 (light pen) are read-only.
 - Each step outputs the current character (MA, RA, display enable, HSYNC, VSYNC, cursor) and then advances.
-- End of line at h = R0. Display enable switches off at h = R1. On the last raster of a row the MA at h = R1 is latched as the next row's start. HSYNC starts at h = R2 for R3 b3–0 characters (0 = no pulse ❓).
+- End of line at h = R0. h is 8 bits wide: when R0 is written below the current h, the line runs on to 255 and h wraps to 0 without ending the line ❓. Display enable switches off at h = R1. On the last raster of a row the MA at h = R1 is latched as the next row's start. HSYNC starts at h = R2 for R3 b3–0 characters (0 = no pulse ❓).
 - Rows end at RA = R9; after row R4 come R5 adjust lines, then a new frame (start address R12:R13). R9 and R4 are compared only in the first 2 characters of a line, so a later write does not change how that line ends. The adjust lines count as row R4 + 1: R6 = R4 + 1 blanks them, and R7 = R4 + 1 starts VSYNC there ([tvc-hardware.md](../hardware/tvc-hardware.md#6845-usage)). Vertical display ends at the start of row R6, and VSYNC starts at the start of row R7 for 16 lines (fixed on the MC6845; R3 b7–4 ignored).
 - Cursor blink modes (R10 b6–5): 00 steady, 01 off, 10/11 half of a 16/32-field period.
 - Not modelled: interlace (R8), skew, light pen.
@@ -144,8 +144,8 @@ The Centronics interface on the main board ([HW] §3.3.4 and p.133, [OS] ch. 12,
 - VRAM address = `(MA & 3Fh) | (RA & 3) << 6 | ((MA >> 6) & 3Fh) << 8` in the displayed bank (0Fh b5–4 on the 64k+).
 - Modes (06h b1–0): 2-colour (bit 7 leftmost, palette 0/1); 4-colour (pixel k = palette[bit 3−k : bit 7−k], two dots wide); 16-colour (I G R B from b7 b5 b3 b1, then b6 b4 b2 b0, four dots each).
 - Palette 60h–63h `-I-G-R-B`; border 00h `I-G-R-B-`; stored as IGRB indexes 0–15.
-- **Blanking:** the VSYNC start sets a blank flip-flop, and MA9 rising clears it. With the ROM's values MA9 rises at h = 64 of the last raster of row 71, so the first border line (y 19) shows border only from x 712 (a step at the top border). HSYNC characters are also blank: the real pulse width comes from a 74LS123 ❓.
-- Otherwise: display enable → pixels, else the border colour.
+- **Blanking:** the VSYNC start sets a blank flip-flop, and MA9 rising clears it. With the ROM's values MA9 rises at h = 64 of the last raster of row 71, so the first border line (y 19) shows border only from x 712 (a step at the top border). When MA9 has not risen by then (R1 = 0 keeps the address in the first row), the blanking ends at y 20; `BORDERLINES.CAS` draws full-screen border stripes this way ([tvc-hardware.md](../hardware/tvc-hardware.md#5-video)). HSYNC characters are also blank: the real pulse width comes from a 74LS123 ❓.
+- Otherwise: display enable → pixels, else the border colour. A palette, border or mode write recolours the whole character being drawn (unless a card drew it) and the ones after it. Evidence: `AnyShow.cas` rewrites the palette ten times in a line, and its pictures match ep128emu and come closest to the author's bitmaps (the `AnyShow256++` files) this way: six pictures were scored against next-character and dot-exact timing; the exact dot of the change on a real TVC is unknown ❓.
 - **Card overlay:** a card that drives the colour bus (the TVC256k++) is called for every character with display enable, VSYNC, the mode and the 8 pixels while the beam draws paper (`VideoOverlay` in `video.hpp`; [cards.md](cards.md), "Overlay").
 - `Video::decode()` turns any VRAM byte into pixels for a mode and palette; the Bench's Video panel uses the same function ([ui.md](ui.md)).
 

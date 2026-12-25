@@ -38,7 +38,7 @@ működnek, az MCP-vezérlés és az időzítés ellenőrizve.
 - Szintetikus egérkattintás a GUI-ba: kis Swift program `CGEvent`-tel (a VS Code-nak van Accessibility joga), a
   `screencapture -C` mutatja a kurzort. Ideiglenes ImGui-napló a kattintás címzettjéről segített megtalálni a hibát.
 
-## CRTC-javítás: claude2.cas és PDREAMS.CAS (2026-12-25, még nincs kiadva)
+## CRTC-javítás: claude2.cas és PDREAMS.CAS (2026-12-25, kiadva az 1.3.4-ben)
 - claude2: szétcsúszó kép. Ok: az R9/R4 sor közbeni írása után a képkocka 391 soros lett 314 helyett. Javítás: az R9/R4
   összevetése csak a sor első 2 karakterében történik (`mc6845.cpp`).
 - PDREAMS: 1–3 oda nem illő sor az asztal tetején. Ok: az R5-ös kiegészítő sorokban nem lépett a sorszámláló, ezért az R6 nem
@@ -48,6 +48,20 @@ működnek, az MCP-vezérlés és az időzítés ellenőrizve.
 - PDREAMS scroll-torpanás: a mérések szerint a játéké, nem az emulátoré. A fő kör a körök 3–5 %-ában nem fér bele a 62 800 T-be, és
   kimarad egy görgetési lépés. freeTVC: 3,9 / 5,3 % (1. / 2. pálya), az ep128emu magján, külön mérve: 3,2–4,8 %. 33,8 millió
   utasítás ideje eltérés nélkül egyezik a Z80-táblával, a megszakítás belépése 13 T. Valódi TVC-n nincs ellenőrizve.
+
+## 6845-átvizsgálás (2026-12-26, kiadva az 1.3.4-ben)
+- Javítva: ha a program az aktuális oszlopnál kisebb R0-t írt, a karakterszámláló elszaladt és a kép végleg elsötétült; most
+  8 biten átfordul (BASIC-próbával ellenőrizve).
+- Javítva: BORDERLINES.CAS a SPACE után R1 = 0-val teljes képernyős keretcsíkokat rajzol, nálunk fekete maradt (a kioltást csak az
+  MA9 oldotta fel). Most legkésőbb a kép 20. sorában véget ér a kioltás, ahogy az ep128emuban / Ep128webben. Valódi TVC-n nincs
+  ellenőrizve. A claude2, PDREAMS, DUSTOFF, SOTATVC vizsgált képkockái változatlanok.
+- Javítva: a sor közben írt paletta-, keret- vagy módváltás a rajzolás alatt álló karakterre is hat (eddig csak a következőtől).
+  AnyShow.cas (soronként 10 palettaírás): 4 képen 412–860 hibás pont volt, most 0 az ep128emuhoz képest; a szerző BMP-ihez
+  is ez áll a legközelebb (6 kép, 7 időzítés). A vbteszt3, claude2 és
+  BORDERLINES színhatárai egy karakterrel balra kerültek. Valódi TVC-n nincs összevetve.
+- Regiszterleltár 243 helyi programról (234 futott, kb. 50 mp-ig): R0-t, R3-at, R8-at egyik sem állítja át, CRTC-regisztert
+  egyik sem olvas vissza, sorközi R7-szinkronindítás nincs. A többi írt regiszter (R1, R2, R4–R7, R9–R15) kezelve van.
+  Nem emulált: R8 (átlapolt mód, késleltetés), sorközi R7-indítás, fényceruza.
 
 ## Lemezek megjegyzése (2026-11-09)
 - Kilépéskor a meghajtókban lévő lemezek útvonala az ini-be kerül (`disk_a` … `disk_d`, `none` = üres); induláskor, ha a
@@ -73,7 +87,7 @@ működnek, az MCP-vezérlés és az időzítés ellenőrizve.
   lenyíló listából (`ui_font_size`). Betűtípus-választás kivéve (a vak listából díszbetű lett kiválasztva).
 - Ellenőrzés kattintás nélkül: `screencapture` csak akkor jó, ha az ablak elöl van (`set frontmost`), különben mást fotóz.
 
-## Kiadás (1.1.0-tól; az 1.1.0 kiadva 2026-11-06, az 1.2.0 és az 1.3.0 2026-11-07, az 1.3.1 és az 1.3.2 2026-11-08, az 1.3.3 2026-11-09, a felhasználó fiókjáról)
+## Kiadás (1.1.0-tól; az 1.1.0 kiadva 2026-11-06, az 1.2.0 és az 1.3.0 2026-11-07, az 1.3.1 és az 1.3.2 2026-11-08, az 1.3.3 2026-11-09, az 1.3.4 2026-12-26, a felhasználó fiókjáról)
 - Az Apple clang elnéz hiányzó `#include`-okat (pl. `<cmath>` a `std::lround`-hoz), a Linuxos GCC nem: az 1.3.0 első
   Actions-futása ezen bukott el. Új `std::` függvénynél a fejlécet is be kell írni.
 - Linux: a csomag Ubuntu 24.04 LTS-en vagy újabbon fut (a program glibc 2.38-at kér, minden mást magában hordoz); a fájlkezelőben

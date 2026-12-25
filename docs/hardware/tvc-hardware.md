@@ -256,7 +256,7 @@ ROM register values [HW table 7, OS §8.2]; confirmed from the bytes at SYS 2.2 
 - **CPU T-states per frame = 314 × 200 = 62 800.**
 - Variants: R5 = 0 gives 312 lines; R5 = 0 with R8 = 1 gives 312.5-line interlace at 50.00 Hz; showing all 256 lines needs R6 = 64 and R7 = 69 per [OS]'s example (its text says 67 or 68 depending on the TV; PDF p. 67).
 - Sync widths come from 74LS123 monostables, not R3; the real hsync position is R2 + width; horizontal blanking 25.26 µs ([HW] PDF p. 71).
-- Border/blank: display-enable selects pixel vs border register; video is blanked from VSYNC until **MA9 goes high** (row 72 with the default start address; behaviour with other R12/R13 unverified ❓).
+- Border/blank: display-enable selects pixel vs border register; video is blanked from VSYNC until **MA9 goes high** (row 72 with the default start address; behaviour with other R12/R13 unverified ❓). The blank signal is an R-S flip-flop: the MA9 line releases it, the VSYNC monostable sets it again ([HW] PDF p. 114). ❓ With R1 = 0 the demo `BORDERLINES.CAS` draws full-screen border stripes, which ep128emu and Ep128web show (measured: their blanking ends 19 lines after VSYNC for any R1, R7 and R12). MA9 cannot rise there by the 6845's documented address counting; how a real TVC releases the blanking in this case is unknown.
 - Cursor as raster IRQ:
   - Default R14:R15 = 0EFFh, R10 = R11 = 3, so the pulse falls on the last byte of line 239.
   - Movable: address = row·64 + column, with R10 = R11 = line within the row.

@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.3.4 — 2026-12-26
+
+### Fixed
+
+- **Split screens and scrolling with the CRTC**: programs that reprogram the 6845 in every frame had a picture that fell apart (`claude2.cas`) or stray lines at the top (PDREAMS). The end of a row and of the frame is now decided at the start of the line, and the adjust lines (R5) count as a row of their own.
+- **Colour changes in the middle of a line**: a write to the palette, the border or the graphics mode now shows on the character being drawn, not only from the next one. Some pictures of AnyShow TVC had several hundred wrong dots because of this.
+- **Black picture with effects on the border** (BORDERLINES): a program that shows only the border (R1 = 0) stayed blanked for the whole frame.
+- **Picture lost for good** after a program made the line shorter (R0) while the beam was already past the new end.
+
+### Downloads
+
+| File | For |
+|---|---|
+| `freeTVC-1.3.4-windows-x64.zip` | 64-bit Windows: unpack anywhere and run `freetvc.exe`. The programs are not signed, so Windows SmartScreen may warn on the first start. |
+| `freeTVC-1.3.4-linux-x86_64.tar.gz` | 64-bit Linux: Ubuntu 24.04 LTS or newer (Debian 13, Fedora 40 or newer also work): unpack and run `./freetvc` in a terminal. |
+| `freeTVC-1.3.4-macos-arm64.zip` | macOS 13 or newer on Apple Silicon (M1 and later): unpack and run `freetvc`. |
+| `freeTVC-1.3.4-macos-x86_64.zip` | macOS 13 or newer on Intel Macs. |
+| `SHA256SUMS`, `SHA256SUMS-macos` | checksums of the archives |
+| `ffmpeg-*.tar.xz`, `x264-*.tar.bz2` | the sources of the bundled ffmpeg (GPL) |
+
 ## 1.3.3 — 2026-11-09
 
 ### Changed
