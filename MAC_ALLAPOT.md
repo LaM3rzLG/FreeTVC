@@ -38,6 +38,17 @@ működnek, az MCP-vezérlés és az időzítés ellenőrizve.
 - Szintetikus egérkattintás a GUI-ba: kis Swift program `CGEvent`-tel (a VS Code-nak van Accessibility joga), a
   `screencapture -C` mutatja a kurzort. Ideiglenes ImGui-napló a kattintás címzettjéről segített megtalálni a hibát.
 
+## CRTC-javítás: claude2.cas és PDREAMS.CAS (2026-12-25, még nincs kiadva)
+- claude2: szétcsúszó kép. Ok: az R9/R4 sor közbeni írása után a képkocka 391 soros lett 314 helyett. Javítás: az R9/R4
+  összevetése csak a sor első 2 karakterében történik (`mc6845.cpp`).
+- PDREAMS: 1–3 oda nem illő sor az asztal tetején. Ok: az R5-ös kiegészítő sorokban nem lépett a sorszámláló, ezért az R6 nem
+  tudta eltüntetni őket. Javítás: ezek a sorok az R4 + 1. sornak számítanak.
+- Valódi TVC-n a felhasználó szerint egyik hiba sincs. Nyitott: a PDREAMS-nél a teljes képmező legtetején a kijelző
+  pár sora megjelenik (a normál nézet levágja).
+- PDREAMS scroll-torpanás: a mérések szerint a játéké, nem az emulátoré. A fő kör a körök 3–5 %-ában nem fér bele a 62 800 T-be, és
+  kimarad egy görgetési lépés. freeTVC: 3,9 / 5,3 % (1. / 2. pálya), az ep128emu magján, külön mérve: 3,2–4,8 %. 33,8 millió
+  utasítás ideje eltérés nélkül egyezik a Z80-táblával, a megszakítás belépése 13 T. Valódi TVC-n nincs ellenőrizve.
+
 ## Lemezek megjegyzése (2026-11-09)
 - Kilépéskor a meghajtókban lévő lemezek útvonala az ini-be kerül (`disk_a` … `disk_d`, `none` = üres); induláskor, ha a
   lemezkártya bent van, visszakerülnek. Parancssori lemez/kártya (`--disk`, `--disk-card`, .dsk autostart) esetén nem nyúl hozzájuk.

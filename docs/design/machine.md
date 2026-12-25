@@ -134,7 +134,7 @@ The Centronics interface on the main board ([HW] §3.3.4 and p.133, [OS] ch. 12,
 - Write masks per the MC6845 data sheet; R16/R17 (light pen) are read-only.
 - Each step outputs the current character (MA, RA, display enable, HSYNC, VSYNC, cursor) and then advances.
 - End of line at h = R0. Display enable switches off at h = R1. On the last raster of a row the MA at h = R1 is latched as the next row's start. HSYNC starts at h = R2 for R3 b3–0 characters (0 = no pulse ❓).
-- Rows end at RA = R9; after row R4 come R5 adjust lines, then a new frame (start address R12:R13). Vertical display ends at the start of row R6, and VSYNC starts at the start of row R7 for 16 lines (fixed on the MC6845; R3 b7–4 ignored).
+- Rows end at RA = R9; after row R4 come R5 adjust lines, then a new frame (start address R12:R13). R9 and R4 are compared only in the first 2 characters of a line, so a later write does not change how that line ends. The adjust lines count as row R4 + 1: R6 = R4 + 1 blanks them, and R7 = R4 + 1 starts VSYNC there ([tvc-hardware.md](../hardware/tvc-hardware.md#6845-usage)). Vertical display ends at the start of row R6, and VSYNC starts at the start of row R7 for 16 lines (fixed on the MC6845; R3 b7–4 ignored).
 - Cursor blink modes (R10 b6–5): 00 steady, 01 off, 10/11 half of a 16/32-field period.
 - Not modelled: interlace (R8), skew, light pen.
 - With the ROM's values the frame is (77 + 1) × 4 + 2 = 314 lines × 100 characters = **62 800 T** (49.76 Hz; `core.video`: frame flips 125 600 ticks apart).

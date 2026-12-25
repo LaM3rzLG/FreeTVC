@@ -21,6 +21,8 @@ void Mc6845::reset_counters() {
     h_ = 0;
     row_ = 0;
     ra_ = 0;
+    last_raster_ = false;
+    last_row_ = false;
     in_adjust_ = false;
     adjust_lines_ = 0;
     ma_ = 0;
@@ -42,6 +44,9 @@ void Mc6845::write(std::uint8_t value) {
 std::uint8_t Mc6845::read() const { return address_ >= 14 && address_ < kRegisters ? regs_[address_] : 0x00; }
 
 Mc6845::Output Mc6845::step() {
+    if (h_ < kLineEndCompareChars) {
+        compare_line_end();
+    }
     Output out;
     out.ma = ma_;
     out.ra = static_cast<std::uint8_t>(ra_);
@@ -64,7 +69,7 @@ Mc6845::Output Mc6845::step() {
     if (h_ == regs_[1]) {
         hde_ = false;
         // The next row starts where this one's displayed part ends, latched on its last raster
-        if (!in_adjust_ && ra_ == (regs_[9] & 0x1Fu)) {
+        if (!in_adjust_ && last_raster_) {
             next_row_start_ = ma_;
         }
     }
@@ -72,6 +77,11 @@ Mc6845::Output Mc6845::step() {
         hsync_left_ = regs_[3] & 0x0Fu;
     }
     return out;
+}
+
+void Mc6845::compare_line_end() {
+    last_raster_ = ra_ == (regs_[9] & 0x1Fu);
+    last_row_ = row_ == (regs_[4] & 0x7Fu);
 }
 
 void Mc6845::end_of_line() {
@@ -83,13 +93,16 @@ void Mc6845::end_of_line() {
         if (++adjust_lines_ >= (regs_[5] & 0x1Fu)) {
             start_frame();
         }
-    } else if (ra_ == (regs_[9] & 0x1Fu)) {
+    } else if (last_raster_) {
         ra_ = 0;
         row_start_ = next_row_start_;
-        if (row_ == (regs_[4] & 0x7Fu)) {
+        if (last_row_) {
             if ((regs_[5] & 0x1F) != 0) {
+                // The adjust lines count as row R4 + 1, so R6 can blank them
                 in_adjust_ = true;
                 adjust_lines_ = 0;
+                row_ = (row_ + 1) & 0x7F;
+                check_row_start();
             } else {
                 start_frame();
             }

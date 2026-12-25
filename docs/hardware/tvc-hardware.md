@@ -262,6 +262,9 @@ ROM register values [HW table 7, OS §8.2]; confirmed from the bytes at SYS 2.2 
   - Movable: address = row·64 + column, with R10 = R11 = line within the row.
   - **Never column 0** (double IRQ spike).
   - Disable with R10 b6–5 = 01.
+- Rewriting the CRTC inside a frame (split screens, one-line frames):
+  - R9 and R4 written in the middle of a frame's last line do not stop that line from ending the frame. ✓ The demo `claude2.cas` writes R9 = 0 and R4 = 0 at about character 25 and 43 of the last line (R9 = 5, R4 = 12 until then); its picture is steady on a real TVC (user report), which needs a 314-line frame. The exact character where the comparison closes on the TVC's chip is unknown ❓; freeTVC uses 2, a figure given for the HD6845S-type chips of the Amstrad CPC.
+  - The R5 adjust lines are not displayed when R6 = R4 + 1. ✓ Pinball Dreams (`PDREAMS.CAS`) scrolls its table with a score strip of R4 = 3, R6 = 4, R5 = 0–3; on a real TVC no stray lines show under the strip (user report).
 - 6845 variant ❓ (MC6845 / HD46505 / clone; R12/R13 readback differs). [WinTVC] reads back R12 (& 3Fh), R14 and R15 on port 71h only; every other register reads 00h. LPEN is on the bus; no light pen was made.
 
 ## 6. Sound

@@ -131,6 +131,20 @@ void Mc6845::load(ChunkReader& r) {
     field_ = r.u32();
 }
 
+void Mc6845::save_line_end(ChunkWriter& w) const {
+    w.boolean(last_raster_);
+    w.boolean(last_row_);
+}
+
+void Mc6845::load_line_end(ChunkReader& r) {
+    if (r.at_end()) {
+        compare_line_end();
+        return;
+    }
+    last_raster_ = r.boolean();
+    last_row_ = r.boolean();
+}
+
 void Video::save(ChunkWriter& w) const {
     crtc_.save(w);
     w.u8(border_);
@@ -147,6 +161,7 @@ void Video::save(ChunkWriter& w) const {
     w.u64(frame_count_);
     write_frame(w, work_);
     write_frame(w, front_);
+    crtc_.save_line_end(w);
 }
 
 void Video::load(ChunkReader& r) {
@@ -165,6 +180,7 @@ void Video::load(ChunkReader& r) {
     frame_count_ = r.u64();
     read_frame(r, work_);
     read_frame(r, front_);
+    crtc_.load_line_end(r);
 }
 
 void Sound::save(ChunkWriter& w) const {
