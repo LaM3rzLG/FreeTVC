@@ -83,7 +83,7 @@ The machine is paced by the audio device (or the wall clock) and runs in slices 
 One status strip at the bottom (the keyboard deck), separated by the groove line. Its keys are line drawings in the machine key's style (`frontend/sdl/deck.*`); the user guide's section 3 lists them. Left to right:
 
 - four **slot ribs**: a slot with a card is lit in the lettering colour, an empty one stays in the rib colour; a click opens the **Cards** menu;
-- the cartridge with **Cart**, the **machine** key (a small TVC), the **game save** key (corner marks around a small screen with an arrow going into it: a click saves, a right click opens the game saves menu; beside the machine key because a save holds the whole machine), keyboard, speaker, **Hz** (frame blending: in the lettering colour while it blends, muted while not; a click turns it on or off and writes `frame_blend`; a right click opens its Sharpness slider while it blends; the slider's grab is white), the 5.25" floppy, the cassette with ▶, counter, ■ and ◀◀;
+- the cartridge with **Cart**, the **machine** key (a small TVC), the **game save** key (corner marks around a small screen with an arrow going into it: a click saves, a right click opens the game saves menu; beside the machine key because a save holds the whole machine), the **pause** key (two bars; while paused a ▶ in the notice colour, and the picture is dimmed under two bars), keyboard, speaker (its waves show the volume; a right click opens the Volume slider, the wheel changes it by 5 %), **Hz** (frame blending: in the lettering colour while it blends, muted while not; a click turns it on or off and writes `frame_blend`; a right click opens its Sharpness slider while it blends; the slider's grab is white), the 5.25" floppy, the cassette with ▶, counter, ■ and ◀◀;
 - right-aligned: the printer, REC, the camera and the **free**TVC nameplate with the main menu.
 - The speed in percent of a real TVC, or *paused*, is in the window title (`freeTVC · <preset> · <speed>`), so the strip keeps its room for keys; Pause and the machine menu pause.
 - **Notices** are drawn on the TV picture's top border (framebuffer rows 23–47 of the TV area, above the paper), centred in the notice colour, fading out: 6 s, errors 15 s; too wide: cut with "..." and whole on hover. Bench, which has no such border, keeps them right-aligned in the strip.
@@ -115,7 +115,7 @@ Never sent to the TVC:
 |---|---|
 | F11 | full screen |
 | F12 | Play ↔ Bench |
-| Pause | pause/resume; a pause is a monitor stop, the same state Bench and remote clients see |
+| Pause, Shift+F10 | pause/resume (Shift+F10 for keyboards without Pause); a pause is a monitor stop, the same state Bench and remote clients see |
 | F9 | game save: the machine stops and a prompt asks for the name ([media.md](media.md#game-saves)); in Bench F9 sets a checkpoint |
 | Shift+F9 | loads the running game's newest save |
 | F10 (held) | rewind ([media.md](media.md), sections "Snapshots" and "Rewind") |
@@ -309,7 +309,7 @@ All on the real GUI (`tools/ui/ui_drive.py`: XTEST keys and clicks, window grabs
 - The sheet's text is as large as the strip's menus (`font.strip.size`, or the user's text size); the section column and the header band follow it.
 - **Machine**: the ROM folder in use, **Choose folder...** (writes `rom_dir`; the machine powers on only when the preset's ROMs differ), **Default places** (removes the key), **Download ROMs**. The presets and the cards live in the strip's machine and Cards menus only.
 - **Picture**: see "Picture"; the shipped pictures by what they show (Black and white TV, CRT TV emulation, RGB monitor emulation, Sharp picture), another file by its name; the TVC's rear colour switch; full screen now and at start, full raster; frame blending (Automatic, On, Off, Sharpness, and whether it blends on the window's display now); what draws (OpenGL or SDL's renderer) and SDL's renderer from the next start.
-- **Sound**: mute, volume (the stream's gain, saved as `volume`), sound output from the next start (`audio`).
+- **Sound**: mute, volume (saved as `volume`; the stream's gain is its square, so the low end of the slider is quiet), sound output from the next start (`audio`).
 - **Keyboard and joysticks**: symbolic or positional, the key layout and **Edit the layout...** (see "Keyboard editor"), the joystick keys.
 - **Interface**: language; **Text**: the menus' text size, a list of 12–36 pt (`ui_font_size`; every font size of the skin scales with it, and the fonts are built again between frames); **Status strip**: its height with its keys, a list of 75–250 % (`strip_size`); skin; the settings file's path and whether it is the portable one. Lists, not sliders: a slider rebuilt the fonts at every step and moved the sheet under the mouse. The sheet stays in front of Bench's panels but not of its own popups, so a list opens over it.
 - **Remote**: the text monitor, MCP over HTTP (with its token and **Copy**, monitor commands allowed or not), DZRP (TVC banks or not), the GDB stub. Each is switched on or off and moved to another port at once (the monitor's listener closes with `MonitorHub::stop_listening()`, the others' hosts are rebuilt); the sheet shows the port each listens on or why it could not start. A server the command line asked for still ends the program when it cannot listen; one from `freetvc.ini` shows its error in the sheet.
@@ -410,7 +410,7 @@ Code: the ROM search in `frontend/common/presets.{hpp,cpp}` (`rom_places`, `find
 | `keys` | name or path | the host key layout ("Keyboard editor") |
 | `language` | `en`, `hu` | UI language |
 | `audio` | yes/no | sound output at start |
-| `volume` | 0–100 | the stream's gain |
+| `volume` | 0–100 | the stream's gain is (volume / 100)² |
 | `fullscreen` | yes/no | start in full screen |
 | `full_raster` | yes/no | start with the full raster |
 | `renderer` | `gl`, `sdl` | what draws ("Picture") |

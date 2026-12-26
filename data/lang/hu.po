@@ -3935,3 +3935,12 @@ msgstr "a blend_sharpness 0 és 100 között lehet"
 
 msgid "0 %: smoothest; higher: sharper"
 msgstr "0 %: legsimább; nagyobb: élesebb"
+
+msgid "Pause (Shift+F10 or the Pause key)"
+msgstr "Pillanatállj (Shift+F10 vagy a Pause billentyű)"
+
+msgid "Resume (Shift+F10 or the Pause key)"
+msgstr "Folytatás (Shift+F10 vagy a Pause billentyű)"
+
+msgid "click: mute; right click or the wheel: volume"
+msgstr "kattintás: némítás; jobb klikk vagy görgő: hangerő"

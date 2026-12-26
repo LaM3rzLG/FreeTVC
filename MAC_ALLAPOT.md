@@ -87,6 +87,12 @@ működnek, az MCP-vezérlés és az időzítés ellenőrizve.
   lenyíló listából (`ui_font_size`). Betűtípus-választás kivéve (a vak listából díszbetű lett kiválasztva).
 - Ellenőrzés kattintás nélkül: `screencapture` csak akkor jó, ha az ablak elöl van (`set frontmost`), különben mást fotóz.
 
+## Pillanatállj és hangerő az alsó sávban (2026-12-26, az 1.3.4 frissített csomagjaiban)
+- ⏸ gomb a mentés mellett, Shift+F10 (a Mac billentyűzetén nincs Pause); megállítva a kép sötét, a gomb sárga ▶.
+- Hangszóró: jobb klikk = csúszka, görgő = 5 %, a hullámok mutatják a hangerőt. A hangerő négyzetes: 7 % = -46 dB (eddig -23 dB).
+- Valódi ablakban ellenőrizve: a gomb két állapota, a sötétítés, a csúszka. Nincs ellenőrizve: Shift+F10, görgő, az új hangerőgörbe.
+- Az 1.3.4 csomagjai és a `v1.3.4` címke a felhasználó kérésére le lettek cserélve (első változat: 0adcf52).
+
 ## Kiadás (1.1.0-tól; az 1.1.0 kiadva 2026-11-06, az 1.2.0 és az 1.3.0 2026-11-07, az 1.3.1 és az 1.3.2 2026-11-08, az 1.3.3 2026-11-09, az 1.3.4 2026-12-26, a felhasználó fiókjáról)
 - Az Apple clang elnéz hiányzó `#include`-okat (pl. `<cmath>` a `std::lround`-hoz), a Linuxos GCC nem: az 1.3.0 első
   Actions-futása ezen bukott el. Új `std::` függvénynél a fejlécet is be kell írni.

@@ -43,6 +43,7 @@ struct PlayStatus {
     std::span<const Preset> presets;
     std::size_t preset = 0;
     bool paused = false;
+    bool pause_hidden = false;  // rewinding or asking for a save name: not shown as a pause
     double speed_percent = -1.0;  // negative until the first measurement
     KeyMapping mapping = KeyMapping::Symbolic;
     std::span<const KeymapEntry> layouts;  // host key layouts
@@ -52,6 +53,7 @@ struct PlayStatus {
     std::string_view layout;
     bool audio = false;  // an audio device is open
     bool muted = false;
+    int volume = 100;    // percent
     bool blending = false;  // frame blending on the window's display now
     int blend_sharpness = 50;  // percent
     bool fullscreen = false;
@@ -129,6 +131,8 @@ struct PlayActions {
     bool toggle_fullscreen = false;
     bool toggle_full_raster = false;
     bool toggle_mute = false;
+    int volume = -1;           // a new volume, heard at once; it also ends the muting
+    bool volume_done = false;  // set for good: written to freetvc.ini
     bool toggle_blend = false;  // frame blending on or off
     int blend_sharpness = -1;            // a new sharpness, shown at once
     bool blend_sharpness_done = false;   // the slider let go: written to freetvc.ini

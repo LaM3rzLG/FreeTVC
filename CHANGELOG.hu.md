@@ -4,6 +4,11 @@ A teljes, angol nyelvű változásnapló: [CHANGELOG.md](CHANGELOG.md).
 
 ## 1.3.4 — 2026-12-26
 
+### Új
+
+- **Pillanatállj gomb** az alsó sávban, a mentés gomb mellett: kattintásra (vagy **Shift+F10**-re, vagy a Pause billentyűre) megáll a gép, és elsötétül a kép; a gomb sárga ▶ lesz, azzal folytatódik.
+- **Hangerő a hangszóró gombnál**: jobb kattintásra csúszka nyílik, a gomb fölött az egér görgője 5 %-onként állítja. A hangszóró hullámai mutatják a hangerőt. A csúszka alja jóval halkabb, mint eddig; a 100 % nem változott.
+
 ### Javítva
 
 - **Osztott képernyő és scroll a CRTC-vel**: azoknál a programoknál, amelyek minden képben átírják a 6845-öt, szétcsúszott a kép (`claude2.cas`), vagy oda nem illő sorok látszottak a tetején (PDREAMS). A sor és a kép vége most a képsor elején dől el, és a kiegyenlítő sorok (R5) külön karaktersornak számítanak.

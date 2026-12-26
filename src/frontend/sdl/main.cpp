@@ -494,6 +494,8 @@ int main(int argc, char** argv) {
     bool audio_given = false;
     bool audio_at_start = audio_wanted;  // the freetvc.ini value the settings sheet shows
     int volume = settings.values.volume.value_or(100);
+    // Squared: hearing is logarithmic, so a straight gain leaves the low end of the slider loud
+    const auto volume_gain = [](int percent) { return static_cast<float>(percent * percent) / 10000.0f; };
     bool fullscreen_at_start = settings.values.fullscreen.value_or(false);
     bool full_raster = settings.values.full_raster.value_or(false);
     std::string preset_name = settings.values.preset.value_or("64k+-2.2");
@@ -1764,14 +1766,15 @@ int main(int argc, char** argv) {
             notice.set(line + ": " + out.substr(0, out.find('\n')), true);
         }
     };
+    bool was_held = false;
     const auto toggle_hold = [&] {
         if (held()) {
             run_command("x");
         } else {
             bench_view.console_output(monitor->enter("pause"));
         }
+        was_held = held();  // the picture and the pause key show it: no monitor notice
     };
-    bool was_held = false;
     bool bench = false;
     bool keys_to_tvc = true;
     const auto set_bench = [&](bool on) {
@@ -1992,7 +1995,7 @@ int main(int argc, char** argv) {
                     : nullptr;
         if (audio) {
             SDL_ResumeAudioStreamDevice(audio);
-            SDL_SetAudioStreamGain(audio, static_cast<float>(volume) / 100.0f);
+            SDL_SetAudioStreamGain(audio, volume_gain(volume));
         } else {
             std::fprintf(stderr, "freetvc: no audio (%s); timing from the wall clock\n", SDL_GetError());
         }
@@ -2111,6 +2114,12 @@ int main(int argc, char** argv) {
             if (key_event) {
                 // Reserved host keys never reach the TVC (design/ui.md "Play"); F9 is Bench's own there
                 const SDL_Scancode sc = event.key.scancode;
+                if (sc == SDL_SCANCODE_F10 && event.type == SDL_EVENT_KEY_DOWN && !rewinding && (event.key.mod & SDL_KMOD_SHIFT)) {
+                    if (!event.key.repeat) {
+                        toggle_hold();
+                    }
+                    continue;
+                }
                 if (sc == SDL_SCANCODE_F10) {
                     if (!event.key.repeat) {
                         rewinding = event.type == SDL_EVENT_KEY_DOWN;
@@ -2455,6 +2464,7 @@ int main(int argc, char** argv) {
         status.presets = freetvc::kPresets;
         status.preset = preset_index;
         status.paused = stopped;
+        status.pause_hidden = rewinding || save_prompt.is_open();  // the save prompt dims the window itself
         status.speed_percent = speed_percent;
         {
             char state[32];
@@ -2474,6 +2484,7 @@ int main(int argc, char** argv) {
         status.layout = input.keymap().name;
         status.audio = audio != nullptr;
         status.muted = muted;
+        status.volume = volume;
         status.blending = blending;
         status.blend_sharpness = blend_sharpness;
         status.fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -2817,7 +2828,7 @@ int main(int argc, char** argv) {
         if (sheet_actions.volume >= 0) {
             volume = sheet_actions.volume;
             if (audio && !muted) {
-                SDL_SetAudioStreamGain(audio, static_cast<float>(volume) / 100.0f);
+                SDL_SetAudioStreamGain(audio, volume_gain(volume));
             }
             save_settings({{"volume", std::to_string(volume)}});
         }
@@ -3553,9 +3564,17 @@ int main(int argc, char** argv) {
             save_settings({{"frame_blend", blend_setting(frame_blend)}});
             notice.show_text(false, blending ? N_("frame blending on") : N_("frame blending off"));
         }
+        if (actions.volume >= 0 && audio) {
+            volume = actions.volume;
+            muted = false;
+            SDL_SetAudioStreamGain(audio, volume_gain(volume));
+        }
+        if (actions.volume_done) {
+            save_settings({{"volume", std::to_string(volume)}});
+        }
         if (actions.toggle_mute && audio) {
             muted = !muted;
-            SDL_SetAudioStreamGain(audio, muted ? 0.0f : static_cast<float>(volume) / 100.0f);
+            SDL_SetAudioStreamGain(audio, muted ? 0.0f : volume_gain(volume));
         }
         if (actions.toggle_fullscreen) {
             SDL_SetWindowFullscreen(window, !status.fullscreen);

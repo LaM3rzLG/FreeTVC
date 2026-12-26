@@ -111,8 +111,9 @@ One strip of drawn keys runs along the bottom of the window, in Play and in Benc
 | cartridge and **Cart** | the cartridge's name while one is in (SD Dual for the SD Dual) | opens the **Cartridge** menu |
 | a small TVC | the machine; the tooltip names the preset | opens the **machine** menu |
 | a small screen with an arrow | the game save key; lit for a moment after a save | saves the game (as F9); a right click opens the **game saves** menu ([section 4.6](#46-game-saves-and-snapshots)) |
+| two bars | a yellow ▶ while the machine is paused; the picture is then dimmed | pauses or resumes (as Shift+F10) |
 | keyboard | the tooltip names the mapping | opens the **Keyboard** menu |
-| speaker | crossed out in red while muted or without a sound device | mutes or unmutes |
+| speaker | two waves above 50 % volume, one below; crossed out in red while muted, at 0 % or without a sound device | mutes or unmutes; a right click opens the volume slider, the mouse wheel over it changes the volume by 5 % |
 | Hz | bright while frame blending is on, dim while off | turns frame blending on or off; while it is on, a right click sets its sharpness ([section 6](#6-settings)) |
 | 5.25" floppy | faded without the disk card; in the notice colour with the drive letter while a drive works | opens the **Disk** menu; the tooltip lists the drives |
 | cassette | faded without a tape; while the tape moves, the signal under the head as a small wave | opens the **Tape** menu |
@@ -172,7 +173,7 @@ These host keys never reach the TVC:
 | F10 (held) | rewind: the machine stands still and steps back one kept second every 200 ms | the same |
 | F11 | full screen on or off | the same |
 | F12 | Bench | back to Play |
-| Pause | pause or resume (a pause is a monitor stop, the same state Bench and remote clients see) | the same |
+| Shift+F10, Pause | pause or resume (a pause is a monitor stop, the same state Bench and remote clients see) | the same |
 
 F1–F8 go to the TVC. Bench adds F4–F8 and Shift+F6/F7 while the Screen panel does not have the keys ([section 7](#7-bench-the-debugger)).
 
@@ -214,7 +215,7 @@ The TVC256k++ card has a USB port that can hold a mouse (Cards → the TVC256k++
 
 ### Sound
 
-The TVC's sound and every sound card are mixed into one 48 kHz stream to the default sound device. With sound on, the emulation keeps time by the sound device; with no device (or `--no-audio`) it keeps time by the clock. The speaker key mutes; Settings → Sound sets the volume (0–100 %, `volume`) and whether sound is opened at the next start (`audio`).
+The TVC's sound and every sound card are mixed into one 48 kHz stream to the default sound device. With sound on, the emulation keeps time by the sound device; with no device (or `--no-audio`) it keeps time by the clock. The speaker key mutes; its right click, the mouse wheel over it and Settings → Sound set the volume (0–100 %, `volume`) and whether sound is opened at the next start (`audio`).
 
 ### Full screen and speed
 

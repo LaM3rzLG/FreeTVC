@@ -28,6 +28,7 @@ constexpr const char* kPrinterMenu = "##printer_menu";
 constexpr const char* kRecordMenu = "##record_menu";
 constexpr const char* kShotMenu = "##shot_menu";
 constexpr const char* kBlendMenu = "##blend_menu";
+constexpr const char* kSoundMenu = "##sound_menu";
 constexpr const char* kSaveMenu = "##save_menu";
 
 // Opens `id` above the strip at window x `anchor`; true while it is open (EndPopup is the caller's)
@@ -142,7 +143,7 @@ void draw_machine_menu(const PlayStatus& status, PlayActions& actions) {
         ImGui::PopID();
     }
     ImGui::Separator();
-    actions.toggle_pause |= ImGui::MenuItem(tr("Pause"), "Pause", status.paused);
+    actions.toggle_pause |= ImGui::MenuItem(tr("Pause"), "Shift+F10", status.paused);
     actions.reset |= ImGui::MenuItem(tr("Reset"));
     actions.power_cycle |= ImGui::MenuItem(tr("Power cycle"));
 }
@@ -562,6 +563,11 @@ void draw_strip(const PlayStatus& status, const Skin& skin, const SkinFonts& fon
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("%s", tr("Game save: click or F9 saves; right click opens the menu"));
     }
+    const bool paused = status.paused && !status.pause_hidden;
+    actions.toggle_pause |= strip.pause("##pause", paused ? skin.role(Role::Notice).on_case : skin.label, paused);
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", paused ? tr("Resume (Shift+F10 or the Pause key)") : tr("Pause (Shift+F10 or the Pause key)"));
+    }
 
     strip.divider();
     const bool symbolic = status.mapping == KeyMapping::Symbolic;
@@ -574,14 +580,31 @@ void draw_strip(const PlayStatus& status, const Skin& skin, const SkinFonts& fon
     }
 
     strip.divider();
-    const char* sound = !status.audio ? tr("no sound") : status.muted ? tr("muted") : tr("sound");
-    if (strip.speaker("##sound", status.audio && !status.muted ? skin.label : skin.muted, !status.audio || status.muted,
+    const bool silent = !status.audio || status.muted || status.volume == 0;
+    if (strip.speaker("##sound", silent ? skin.muted : skin.label, status.volume > 50 ? 2 : status.volume > 0 ? 1 : 0, silent,
                       skin.role(Role::Exec).on_case) &&
         status.audio) {
         actions.toggle_mute = true;
     }
+    const float sound_x = ImGui::GetItemRectMin().x;
+    if (status.audio && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+        ImGui::OpenPopup(kSoundMenu);
+    }
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s", sound);
+        static float wheel = 0.0f;  // a trackpad scrolls in fractions of a notch
+        wheel += status.audio ? ImGui::GetIO().MouseWheel * 5.0f : 0.0f;
+        const int step = static_cast<int>(wheel);
+        if (step != 0) {
+            wheel -= static_cast<float>(step);
+            actions.volume = std::clamp(status.volume + step, 0, 100);
+            actions.volume_done = true;
+        }
+        if (!status.audio) {
+            ImGui::SetTooltip("%s", tr("no sound"));
+        } else {
+            ImGui::SetTooltip("%s: %d %%%s%s\n%s", tr("Volume"), status.volume, status.muted ? ", " : "", status.muted ? tr("muted") : "",
+                              tr("click: mute; right click or the wheel: volume"));
+        }
     }
     strip.divider();
     actions.toggle_blend |= strip.button("##blend", "Hz", fonts.strong, ui_px * 1.4f, status.blending ? skin.label : skin.muted);
@@ -838,6 +861,20 @@ void draw_strip(const PlayStatus& status, const Skin& skin, const SkinFonts& fon
         actions.open_video_dir |= ImGui::MenuItem(tr("Open the recordings folder"));
         ImGui::EndPopup();
     }
+    if (begin_menu(kSoundMenu, sound_x, menu_top, actions)) {
+        ImGui::SeparatorText(tr("Sound"));
+        int volume = status.volume;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+        ImGui::PushStyleColor(ImGuiCol_SliderGrab, to_imgui(skin.label));
+        ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, to_imgui(skin.label));
+        if (ImGui::SliderInt(tr("Volume"), &volume, 0, 100, "%d %%")) {
+            actions.volume = volume;
+        }
+        actions.volume_done |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::PopStyleColor(2);
+        actions.toggle_mute |= ImGui::MenuItem(tr("Mute"), nullptr, status.muted);
+        ImGui::EndPopup();
+    }
     if (begin_menu(kBlendMenu, blend_x, menu_top, actions)) {
         ImGui::SeparatorText(tr("Frame blending"));
         int sharpness = status.blend_sharpness;
@@ -965,6 +1002,14 @@ PlayActions draw_play(const PlayStatus& status, const Skin& skin, const SkinFont
             const ImVec2 size{status.splash_size.x * fit, status.splash_size.y * fit};
             const ImVec2 p0{shown.min.x + (shown.size.x - size.x) * 0.5f, shown.min.y + (shown.size.y - size.y) * 0.5f};
             background->AddImage(status.splash, p0, p0 + size, {0, 0}, {1, 1}, IM_COL32(255, 255, 255, static_cast<int>(a * 0.45f * 255.0f)));
+        }
+        if (status.paused && !status.pause_hidden) {
+            background->AddRectFilled(shown.min, shown.min + shown.size, IM_COL32(0, 0, 0, 140));
+            const float u = shown.size.y * 0.07f;
+            const ImVec2 mid = shown.min + ImVec2{shown.size.x * 0.5f, shown.size.y * 0.5f};
+            const ImU32 bars = to_imgui(skin.role(Role::Notice).on_case);
+            background->AddRectFilled(mid + ImVec2{-u, -u * 1.3f}, mid + ImVec2{-u * 0.35f, u * 1.3f}, bars);
+            background->AddRectFilled(mid + ImVec2{u * 0.35f, -u * 1.3f}, mid + ImVec2{u, u * 1.3f}, bars);
         }
         draw_border_notice(status, skin, fonts, shown);
     }

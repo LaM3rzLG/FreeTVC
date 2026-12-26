@@ -270,7 +270,23 @@ bool DeckRow::keyboard(const char* id, Colour colour) {
     return clicked;
 }
 
-bool DeckRow::speaker(const char* id, Colour colour, bool slashed, Colour slash) {
+bool DeckRow::pause(const char* id, Colour colour, bool paused) {
+    bool clicked = false;
+    float g = 0.0f;
+    const ImVec2 o = icon_key(id, 46.0f, clicked, g);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImU32 c = to_imgui(colour);
+    const auto p = [&](float x, float y) { return ImVec2{o.x + x * g, o.y + y * g}; };
+    if (paused) {
+        draw->AddTriangleFilled(p(14.0f, 10.0f), p(35.0f, 22.5f), p(14.0f, 35.0f), c);
+    } else {
+        draw->AddRectFilled(p(14.5f, 11.0f), p(19.5f, 34.0f), c);
+        draw->AddRectFilled(p(26.5f, 11.0f), p(31.5f, 34.0f), c);
+    }
+    return clicked;
+}
+
+bool DeckRow::speaker(const char* id, Colour colour, int waves, bool slashed, Colour slash) {
     bool clicked = false;
     float g = 0.0f;
     const ImVec2 o = icon_key(id, 50.0f, clicked, g);
@@ -281,10 +297,14 @@ bool DeckRow::speaker(const char* id, Colour colour, bool slashed, Colour slash)
     const ImVec2 body[] = {p(8.0f, 18.0f), p(15.0f, 18.0f), p(25.0f, 10.0f), p(25.0f, 35.0f), p(15.0f, 27.0f), p(8.0f, 27.0f)};
     draw->AddPolyline(body, 6, c, thick, ImDrawFlags_Closed);
     constexpr float kPi = 3.14159265f;
-    draw->PathArcTo(p(25.0f, 22.5f), 8.0f * g, -kPi * 0.27f, kPi * 0.27f);
-    draw->PathStroke(c, thick);
-    draw->PathArcTo(p(25.0f, 22.5f), 14.0f * g, -kPi * 0.3f, kPi * 0.3f);
-    draw->PathStroke(c, thick);
+    if (waves > 0) {
+        draw->PathArcTo(p(25.0f, 22.5f), 8.0f * g, -kPi * 0.27f, kPi * 0.27f);
+        draw->PathStroke(c, thick);
+    }
+    if (waves > 1) {
+        draw->PathArcTo(p(25.0f, 22.5f), 14.0f * g, -kPi * 0.3f, kPi * 0.3f);
+        draw->PathStroke(c, thick);
+    }
     if (slashed) {
         draw->AddLine(p(6.0f, 38.0f), p(42.0f, 7.0f), to_imgui(slash), thick * 1.2f);
     }

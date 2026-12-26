@@ -2,6 +2,11 @@
 
 ## 1.3.4 — 2026-12-26
 
+### New
+
+- **Pause key** in the strip, beside the game save key: a click (or **Shift+F10**, or the Pause key) stops the machine and dims the picture; the key turns into a yellow ▶, which resumes.
+- **Volume at the speaker key**: a right click opens the volume slider, the mouse wheel over the key changes it by 5 %. The waves of the speaker show the volume. The low end of the slider is much quieter than before; 100 % is unchanged.
+
 ### Fixed
 
 - **Split screens and scrolling with the CRTC**: programs that reprogram the 6845 in every frame had a picture that fell apart (`claude2.cas`) or stray lines at the top (PDREAMS). The end of a row and of the frame is now decided at the start of the line, and the adjust lines (R5) count as a row of their own.

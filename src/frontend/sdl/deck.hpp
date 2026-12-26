@@ -61,8 +61,10 @@ public:
     bool game_save(const char* id, ImFont* font, float size, Colour colour);
     // Line icons in the machine key's style, drawn on a 45-high grid
     bool keyboard(const char* id, Colour colour);
-    // A speaker with sound waves; `slashed` crosses it out in the `slash` colour
-    bool speaker(const char* id, Colour colour, bool slashed, Colour slash);
+    // A speaker with 0-2 sound waves; `slashed` crosses it out in the `slash` colour
+    bool speaker(const char* id, Colour colour, int waves, bool slashed, Colour slash);
+    // The pause key: two bars, or a triangle pointing right while `paused`
+    bool pause(const char* id, Colour colour, bool paused);
     bool cassette(const char* id, Colour colour);
     // The cassette key while the tape moves: the signal under the head as an analog-looking wave; `runs` are the
     // level runs in the window, oldest first, as a fraction of its width, positive high and negative low
