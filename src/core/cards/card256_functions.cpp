@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/cards/card256.hpp"
+#include "core/cards/card256_cost.hpp"
 
 namespace freetvc {
 
@@ -156,6 +157,7 @@ std::uint32_t Card256::param32(std::uint32_t at) const { return param24(at) | st
 
 // memmove inside fast RAM; bytes past its end read 0 and are not written
 void Card256::fast_move(std::uint32_t dst, std::uint32_t src, std::uint32_t length) {
+    charge(cost::kMoveChunk + length * cost::kMoveByte + std::min<std::uint32_t>(length, 16) * cost::kMoveHeadByte);
     std::vector<std::uint8_t> bytes(length);
     for (std::uint32_t i = 0; i < length; ++i) {
         bytes[i] = fast_get(src + i);
@@ -167,7 +169,7 @@ void Card256::fast_move(std::uint32_t dst, std::uint32_t src, std::uint32_t leng
 
 // The block's fast-RAM offset: C1h b7 picks U2's or U3's page, b6-0 × 128 bytes into it ([FW] getFunctionParamAddress)
 void Card256::run_function(std::uint8_t code, const CardBus& bus) {
-    const std::uint8_t page = unit_page_[param_start_ >> 7];
+    const std::uint8_t page = param_page();
     if (page == 0xFF || !built(code)) {
         result_ = 0xFF;
         return;
@@ -177,7 +179,7 @@ void Card256::run_function(std::uint8_t code, const CardBus& bus) {
 
 // Code byte and parameters, n times; the failing function's index goes to C2h, its error over the first code byte
 void Card256::run_chain(std::uint8_t count, const CardBus& bus) {
-    const std::uint8_t page = unit_page_[param_start_ >> 7];
+    const std::uint8_t page = param_page();
     if (page == 0xFF) {
         result_ = 0xFF;
         return;
@@ -253,6 +255,7 @@ std::uint32_t Card256::param_size(std::uint8_t code, std::uint32_t at) const {
 }
 
 std::uint8_t Card256::call(std::uint8_t code, std::uint32_t at, const CardBus& bus) {
+    charge(cost::kCall);
     if (storage_function(code)) {
         return *call_file_function(code, at, bus);
     }
@@ -297,6 +300,7 @@ std::uint8_t Card256::move_short(std::uint32_t at) {
     if (src + length > kPageSize || dst + length > kPageSize) {
         return 2;
     }
+    charge(length * cost::kMoveShortByte);
     fast_move(page * kPageSize + dst, page * kPageSize + src, length);
     return 0;
 }
@@ -321,6 +325,7 @@ std::uint8_t Card256::move_from_slow(std::uint32_t at) {
     if (src + length > kPsramLimit || dst + length > kFastLimit) {
         return 1;
     }
+    charge(length * cost::kPsramReadByte + std::min<std::uint32_t>(length, 256) * cost::kPsramHeadByte);
     for (std::uint32_t i = 0; i < length; ++i) {
         fast_put(dst + i, psram_read(src + i));
     }
@@ -335,6 +340,7 @@ std::uint8_t Card256::move_to_slow(std::uint32_t at) {
     if (src + length > kFastLimit || dst + length > kPsramLimit) {
         return 1;
     }
+    charge(length * cost::kPsramWriteByte);
     for (std::uint32_t i = 0; i < length; ++i) {
         psram_write(dst + i, fast_get(src + i));
     }
@@ -361,6 +367,7 @@ std::uint8_t Card256::move_chunks_from_block(std::uint32_t at) {
     }
     for (std::uint32_t i = 0; i < count; ++i) {
         if (from_psram) {
+            charge(cost::kPsramChunk + chunk * cost::kPsramReadByte);
             for (std::uint32_t k = 0; k < chunk; ++k) {
                 fast_put(dst + k, psram_read(src + k));
             }
@@ -390,6 +397,7 @@ std::uint8_t Card256::move_chunks(std::uint32_t dst, std::uint32_t src, std::uin
     }
     if (from_psram) {
         for (std::uint32_t i = 0; i < count; ++i) {
+            charge(cost::kPsramChunk + chunk * cost::kPsramReadByte);
             for (std::uint32_t k = 0; k < chunk; ++k) {
                 fast_put(dst + k, psram_read(src + k));
             }
@@ -428,6 +436,11 @@ std::uint8_t Card256::mirror_sprite_phase(std::uint32_t at) {
     const std::uint32_t row = full ? 12 : 3;
     if (address + count * phase - (full ? 3 : 0) > kFastLimit) {
         return 1;
+    }
+    if (vertical) {
+        charge(count * (full ? 120 * cost::kFlipPair16c : 10 * cost::kFlipRows2c));
+    } else {
+        charge(count * (full ? 126 * cost::kMirrorPair16c : 21 * cost::kMirrorRow2c));
     }
     for (std::uint32_t i = 0; i < count; ++i) {
         const std::uint32_t base = address + i * phase;
@@ -470,6 +483,7 @@ std::uint8_t Card256::zx7(std::uint32_t at) {
     const std::uint32_t dst_space = (dst & kPsramFlag) ? kPsramFlag + kPsramLimit : static_cast<std::uint32_t>(fast_.size());
     std::uint32_t written = 0;
     std::uint32_t consumed = 0;
+    std::uint32_t matched = 0;
     unsigned mask = 0;
     std::uint8_t bits = 0;
     const auto byte = [&]() {
@@ -520,10 +534,18 @@ std::uint8_t Card256::zx7(std::uint32_t at) {
             offset = ((offset & 127) | high << 7) + 128;
         }
         ++offset;
+        matched += length;
         for (std::uint32_t i = 0; i < length; ++i) {
             // before the destination's start the MCU read whatever lay there; here it reads 0
             put(written >= offset ? mem_get(dst + written - offset) : std::uint8_t{0});
         }
+    }
+    charge(written * cost::kZx7Byte);
+    if (src & kPsramFlag) {
+        charge(consumed * cost::kPsramReadByte);
+    }
+    if (dst & kPsramFlag) {
+        charge(written * cost::kPsramWriteByte + matched * cost::kPsramReadByte);
     }
     for (unsigned i = 0; i < 4; ++i) {
         fast_put(at + 6 + i, static_cast<std::uint8_t>(written >> (8 * i)));
@@ -619,6 +641,7 @@ std::uint8_t Card256::evaluate_math(std::uint32_t at) {
             error = -1;  // the MCU's 32-entry stack would overflow into its other variables
             break;
         }
+        charge(cost::kMathItem);
         MathValue& next = stack[depth];
         const int taken = parse(cursor, next, parse);
         if (taken < 0) {

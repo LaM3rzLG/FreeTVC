@@ -25,11 +25,11 @@ void Sound::power_on() {
 void Sound::set_pitch(std::uint16_t pitch, std::uint64_t tick) {
     const bool was_stopped = pitch_ == kStopPitch;
     pitch_ = pitch;
-    // A new value is loaded at the next reload; leaving 4095 restarts the count from the new value ❓
+    // A new value is loaded at the next reload; a counter stopped at 4095 overflows on the next clock
     if (pitch_ == kStopPitch) {
         next_reload_ = kNever;
     } else if (was_stopped) {
-        next_reload_ = next_clock(tick) + period();
+        next_reload_ = next_clock(tick) + 2;
     }
 }
 
@@ -37,12 +37,13 @@ void Sound::set_pitch_low(std::uint8_t value, std::uint64_t tick, AudioSynth&) {
     set_pitch(static_cast<std::uint16_t>((pitch_ & 0xF00) | value), tick);
 }
 
-void Sound::set_control(std::uint8_t value, std::uint64_t tick, AudioSynth& out) {
+bool Sound::set_control(std::uint8_t value, std::uint64_t tick, AudioSynth& out) {
     set_pitch(static_cast<std::uint16_t>((value & 0x0F) << 8 | (pitch_ & 0xFF)), tick);
     tone_enabled_ = (value & 0x10) != 0;
-    // Enabling mid-period gives no IRQ at once: only the next 1->0 edge of b3 counts ❓
+    const bool was_high = irq_gate();
     irq_enabled_ = (value & 0x20) != 0;
     output(tick, out);
+    return was_high && !irq_gate();
 }
 
 void Sound::set_amplitude(std::uint8_t value, std::uint64_t tick, AudioSynth& out) {
@@ -50,10 +51,12 @@ void Sound::set_amplitude(std::uint8_t value, std::uint64_t tick, AudioSynth& ou
     output(tick, out);
 }
 
-void Sound::instart(std::uint64_t tick, AudioSynth& out) {
+bool Sound::instart(std::uint64_t tick, AudioSynth& out) {
+    const bool was_high = irq_gate();
     chain_ = 0;
     next_reload_ = pitch_ == kStopPitch ? kNever : next_clock(tick) + period();
     output(tick, out);
+    return was_high;
 }
 
 void Sound::output(std::uint64_t tick, AudioSynth& out) const {

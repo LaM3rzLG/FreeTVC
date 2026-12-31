@@ -256,7 +256,7 @@ ROM register values [HW table 7, OS §8.2]; confirmed from the bytes at SYS 2.2 
 - **CPU T-states per frame = 314 × 200 = 62 800.**
 - Variants: R5 = 0 gives 312 lines; R5 = 0 with R8 = 1 gives 312.5-line interlace at 50.00 Hz; showing all 256 lines needs R6 = 64 and R7 = 69 per [OS]'s example (its text says 67 or 68 depending on the TV; PDF p. 67).
 - Sync widths come from 74LS123 monostables, not R3; the real hsync position is R2 + width; horizontal blanking 25.26 µs ([HW] PDF p. 71).
-- Border/blank: display-enable selects pixel vs border register; video is blanked from VSYNC until **MA9 goes high** (row 72 with the default start address; behaviour with other R12/R13 unverified ❓). The blank signal is an R-S flip-flop: the MA9 line releases it, the VSYNC monostable sets it again ([HW] PDF p. 114). ❓ With R1 = 0 the demo `BORDERLINES.CAS` draws full-screen border stripes, which ep128emu and Ep128web show (measured: their blanking ends 19 lines after VSYNC for any R1, R7 and R12). MA9 cannot rise there by the 6845's documented address counting; how a real TVC releases the blanking in this case is unknown.
+- Border/blank: display-enable selects pixel vs border register; video is blanked from VSYNC until **MA9 goes high** (row 72 with the default start address). The blank signal is an R-S flip-flop: the MA9 line releases it, the VSYNC monostable sets it again ([HW] PDF p. 114). ✓ On a real 64K TVC (R14:R15 = 1, border stripes from the CPU): R1 = 1 and R1 = 0 with R12 = 0 stay black, R1 = 0 with R12 = 2 shows the stripes, so the level of MA9 counts. ep128emu and Ep128web end the blanking 19 lines after VSYNC in every case.
 - Cursor as raster IRQ:
   - Default R14:R15 = 0EFFh, R10 = R11 = 3, so the pulse falls on the last byte of line 239.
   - Movable: address = row·64 + column, with R10 = R11 = line within the row.
@@ -265,7 +265,7 @@ ROM register values [HW table 7, OS §8.2]; confirmed from the bytes at SYS 2.2 
 - Rewriting the CRTC inside a frame (split screens, one-line frames):
   - R9 and R4 written in the middle of a frame's last line do not stop that line from ending the frame. ✓ The demo `claude2.cas` writes R9 = 0 and R4 = 0 at about character 25 and 43 of the last line (R9 = 5, R4 = 12 until then); its picture is steady on a real TVC (user report), which needs a 314-line frame. The exact character where the comparison closes on the TVC's chip is unknown ❓; freeTVC uses 2, a figure given for the HD6845S-type chips of the Amstrad CPC.
   - The R5 adjust lines are not displayed when R6 = R4 + 1. ✓ Pinball Dreams (`PDREAMS.CAS`) scrolls its table with a score strip of R4 = 3, R6 = 4, R5 = 0–3; on a real TVC no stray lines show under the strip (user report).
-- 6845 variant ❓ (MC6845 / HD46505 / clone; R12/R13 readback differs). [WinTVC] reads back R12 (& 3Fh), R14 and R15 on port 71h only; every other register reads 00h. LPEN is on the bus; no light pen was made.
+- 6845 variant ❓ (MC6845 / HD46505 / clone; R12/R13 readback differs). With R8 = 3 a 64K TVC's chip gives each character row R9 + 2 lines over the two fields (measured), which would suit the HD6845S ❓. [WinTVC] reads back R12 (& 3Fh), R14 and R15 on port 71h only; every other register reads 00h. LPEN is on the bus; no light pen was made.
 
 ## 6. Sound
 

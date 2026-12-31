@@ -601,6 +601,7 @@ int main(int argc, char** argv) {
     std::string card256_flash = settings.values.card256_flash.value_or("");
     bool card256_usb_given = false;
     bool card256_flash_given = false;
+    bool card256_usb_real = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if ((arg == "--card256-usb" || arg == "--card256-flash") && i + 1 < argc) {
@@ -610,6 +611,8 @@ int main(int argc, char** argv) {
             if (!card256_slot) {
                 card256_slot = freetvc::kCardSlots;
             }
+        } else if (arg == "--card256-usb-real") {
+            card256_usb_real = true;
         } else if (arg == "--card256") {
             card256_slot = freetvc::kCardSlots;
             card256_given = true;
@@ -845,7 +848,7 @@ int main(int argc, char** argv) {
                                  "[--sddual] [--sddual-gm] [--sddual-rom FILE] [--sddual-flash-write] [--sd FILE] [--sd2 FILE] "
                                  "[--disk-card] [--disk-rom 1.1|1.2|FILE] [--disk [A-D:]FILE] [--gamecard [SLOT]] [--gamecard-rom FILE] "
                                  "[--multichip [SLOT]] [--multichip-rom FILE] [--sid-card [6581|8580]] [--sid-clock HZ] [--2dfx [SLOT]] [--nanosd [SLOT]] [--nanosd-rom FILE] [--nanosd-sd DIR] [--printer FILE|on] [--serial-card [SLOT]] [--serial PEER] [--serial-flow rts|none] [--serial-send FILE] [--serial-capture FILE] "
-                                 "[--card256 [SLOT]] [--card256-rom FILE] [--card256-usb DIR|mouse|none] [--card256-flash FILE|DIR] "
+                                 "[--card256 [SLOT]] [--card256-rom FILE] [--card256-usb DIR|mouse|none] [--card256-usb-real] [--card256-flash FILE|DIR] "
                                  "[--keymap symbolic|positional] [--language en|hu] "
                                  "[--skin NAME|FILE] [--keys NAME|FILE] [--picture NAME|FILE] [--renderer gl|sdl] [--full-raster] [--no-audio] [--frames N] [--remote-monitor] "
                                  "[--monitor-port N] [--moncommands FILE] [--mcp-http] [--mcp-port N] [--mcp-token T] "
@@ -1278,6 +1281,7 @@ int main(int argc, char** argv) {
         notice.show(true, "2dfx card left out: %s", error.c_str());
     }
     // The TVC256k++: from freetvc.ini or the command line
+    tape.card256_host().media().usb_timing = card256_usb_real;
     if (!card256_rom_path.empty()) {
         auto rom = freetvc::read_file(card256_rom_path, freetvc::Card256::kRomSize, error);
         if (!rom) {

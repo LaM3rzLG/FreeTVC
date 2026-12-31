@@ -57,6 +57,9 @@ public:
     void advance_audio(std::uint64_t tick, AudioSynth& out) override;
     VideoOverlay* overlay() override { return this; }
     bool irq() const override { return irq_; }
+    // A PSRAM page (B2h/B4h) appears in its unit when the MCU has copied it
+    std::uint64_t next_event() const override { return std::min(map_due_[0], map_due_[1]); }
+    void run_events(const CardBus& bus) override;
     void video_character(bool display, bool vsync, std::uint8_t mode, std::uint8_t* px) override;
 
     // A register as the data port would read it, without the read's side effects
@@ -113,12 +116,23 @@ private:
                       bool front) const;
     std::uint16_t background_hits() const;
     void select_rom_bank(unsigned bank);
-    void map_psram(unsigned unit, std::uint8_t page);
+    void map_psram(unsigned unit, std::uint8_t page, std::uint64_t tick);
     std::uint8_t* psram_page_for_write(unsigned page);
 
     // Register C0h/C6h functions (card256_functions.cpp); `at` is the parameter block's fast-RAM offset
     std::uint8_t call(std::uint8_t code, std::uint32_t at, const CardBus& bus);
+    // The MCU's time for the work being done, in ps; its results are there at once, only the end is timed (card256_cost.hpp)
+    void charge(std::uint64_t ps) { work_ps_ += ps; }
+    // Queues the charged work behind the work under way; the tick when it is done
+    std::uint64_t finish_work(std::uint64_t tick);
+    // The code a register shows while its work runs, else its own value
+    std::uint8_t busy_register(std::uint8_t index, std::uint8_t value, std::uint64_t tick) const;
     std::uint32_t param_size(std::uint8_t code, std::uint32_t at) const;
+    // The parameter block's page; a PSRAM page still being copied is there by the time a function runs
+    std::uint8_t param_page() const {
+        const unsigned unit = param_start_ >> 7;
+        return map_due_[unit] != UINT64_MAX ? static_cast<std::uint8_t>(kFastPages + unit) : unit_page_[unit];
+    }
     void run_function(std::uint8_t code, const CardBus& bus);
     void run_chain(std::uint8_t count, const CardBus& bus);
     std::uint8_t fast_get(std::uint32_t address) const { return address < fast_.size() ? fast_[address] : 0; }
@@ -154,6 +168,7 @@ private:
         std::string path;
         std::uint64_t pos = 0;
         std::uint8_t mode = 0;  // FatFs FA_ bits
+        std::uint64_t sector = UINT64_MAX;  // the file's sector in FatFs's buffer (USB timing only)
     };
     struct FatDir {
         bool used = false;
@@ -352,6 +367,13 @@ private:
     std::uint8_t mouse_dy_ = 0;
     bool mouse_dx_read_ = false;  // a read since the last report restarts the sum
     bool mouse_dy_read_ = false;
+
+    // The MCU's main loop does one thing at a time ([FW] process_queue_cycle)
+    std::uint64_t work_ps_ = 0;
+    std::uint64_t busy_until_ = 0;
+    std::array<std::uint64_t, 3> shown_until_{};  // C0h, C6h, D6h show their code until this tick
+    std::array<std::uint8_t, 3> shown_code_{};
+    std::array<std::uint64_t, 2> map_due_{UINT64_MAX, UINT64_MAX};  // U2, U3: the PSRAM page appears
 };
 
 }  // namespace freetvc

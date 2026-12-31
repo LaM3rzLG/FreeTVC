@@ -242,7 +242,7 @@ Sources: https://github.com/dikdom/TVC256kplusplus at commit `4580b144a9b9` (fir
 
 ### Registers
 
-Index 00h–FFh through ports +1/+5; [FW] `initRegisterPointers` (486ff.) gives each register a read and a write place, `process_queue_cycle` (722ff.) the follow-up of a write. The firmware runs follow-ups on its main loop, microseconds later; here they take effect at once.
+Index 00h–FFh through ports +1/+5; [FW] `initRegisterPointers` (486ff.) gives each register a read and a write place, `process_queue_cycle` (722ff.) the follow-up of a write. The firmware runs follow-ups on its main loop, microseconds later; here they take effect at once, except those with a time of their own ([MCU time](#mcu-time)).
 
 | Index | Read | Write |
 |---|---|---|
@@ -279,6 +279,24 @@ Index 00h–FFh through ports +1/+5; [FW] `initRegisterPointers` (486ff.) gives 
 | others | 00h | ignored |
 
 PSRAM mapping ([FW] `processPSRAMMapping`, 675ff.): mapping page n at U2 first copies the page mapped there before back from the window into the PSRAM, then copies page n into the window (fast-RAM page 16; U3: 17) and points U2 at it. Mapping the page already mapped keeps the window as it is. The same PSRAM page in both windows gives two independent copies, as on the card.
+
+### MCU time
+
+The MCU works on one thing at a time. A function (C0h), a chain (C6h), a PSRAM mapping (B2h/B4h) and a storage command (D6h) queue behind the work under way; C0h, C6h and D6h read their code until theirs is done, and a PSRAM page appears in U2/U3 when it has been copied. The results are in memory from the start of the call: a program that reads or overwrites them too early is not caught.
+
+The costs are in `card256_cost.hpp`, fitted to a real card (fw 0.24 in a 64K TVC, chains of up to 200 calls timed between two cursor interrupts). ✓ Of 58 measurements 56 come within 6 % or 0.1 µs; a 5-line triangle is 25 % too fast (1.7 for 2.2 µs) and 256 bytes to PSRAM (14) 7 % too slow. ❓ Fitted to a single measurement each: function 11, the 02h character; ZX7 to one picture into fast RAM. Not measured: an image block from PSRAM at an odd distance.
+
+| Work | Time |
+|---|---|
+| triangle of 200 × 200, 20 × 20 | 73 µs, 5.2 µs |
+| filled rectangle 256 × 240 | 95 µs |
+| line, per pixel | 0.14–0.17 µs |
+| sub-image (33) 64 × 64 from fast RAM, from PSRAM | 432, 1041 µs |
+| image block (32) 64 × 64: same x parity, other parity, from PSRAM | 90, 208, 170 µs |
+| 16 KiB in fast RAM, from PSRAM, to PSRAM | 49, 512, 458 µs |
+| PSRAM page into U2/U3: first, exchange | 0.44, 0.86 ms |
+
+The pendrive takes no time unless `--card256-usb-real` is given: then an open takes 69 ms and every 512-byte sector 8.6 ms (about 60 KB/s, one pendrive measured). Directory listings and the PSRAM, flash and DSK drives are never timed. ⚠ The real firmware loses about one B0h/B1h page write in 50 000 (measured, at any distance between write and access). Reading the register back and writing it again repaired 4 of 262 144 switches and still left 1 wrong. This is not modelled.
 
 ### Memory functions
 
@@ -464,7 +482,7 @@ Debuggers see the card's pages as the U2/U3 banks (what answers there) and its I
 
 - Not checked: a real card; the pendrive and flash dialogs in the GUI (the options and the menu's direct items were); a DSK on the PSRAM or flash drive with the card ROM (unit level on the pendrive only); the mouse's buttons in a program; rewind with storage in the GUI (unit level: snapshot and copy); a SID tune against a recording of a real card; Wolfenstein 3D's `Wolf2dfx`, `WolfSID`, the GameCard's sound in it, later levels.
 - Wolfenstein 3D's title and some 3D surfaces show every other raster line dark ❓. Neither `title.bin` nor `titlep.bin` has alternating rows, so either the game draws them so (a scanline shading) or the overlay path differs from the card; no screenshot from the author or a real card was found to compare.
-- The overlay's ❓ items: which pixel of a pair 16-colour mode shows, the pixel offset against the TVC's own, the pins after a reset, the firmware's compute time inside a line. The firmware's main-loop delays are not modelled (follow-ups take effect at once).
+- The overlay's ❓ items: which pixel of a pair 16-colour mode shows, the pixel offset against the TVC's own, the pins after a reset, the firmware's compute time inside a line. The firmware's main-loop delays are modelled only for functions, PSRAM mapping and storage commands.
 - Storage's ❓ items: the FatFs version and code page, handle values, the pendrive's directory order and alias numbering, DSK writes on the flash drive; function 36's overrun ⚑.
 - The vSID's level against the TVC tone ❓ (not measured), and whether the card's output latency (one block, 3 ms) matters to anything; `sin`/`cos`/`tan` may differ from the MCU's library in the last bit ❓.
 - Debugger bank views exist only for U2/U3 and `CARDn`, not for the other fast-RAM pages or the PSRAM.

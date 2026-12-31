@@ -37,7 +37,6 @@ void Video::power_on() {
     vblank_ = false;
     last_hsync_ = false;
     last_vsync_ = false;
-    last_ma9_ = false;
     frame_pending_ = false;
     beam_x_ = 0;
     beam_y_ = 0;
@@ -46,30 +45,35 @@ void Video::power_on() {
     frame_count_ = 0;
 }
 
-void Video::set_border(std::uint8_t value) {
+void Video::set_border(std::uint8_t value, std::uint64_t tick) {
     border_ = igrb_odd(value);
-    recolour();
+    recolour(first_dot(tick));
 }
 
-void Video::set_palette(unsigned index, std::uint8_t value) {
+void Video::set_palette(unsigned index, std::uint8_t value, std::uint64_t tick) {
     palette_[index & 3] = igrb_even(value);
-    recolour();
+    recolour(first_dot(tick));
 }
 
-void Video::set_mode(std::uint8_t value) {
+void Video::set_mode(std::uint8_t value, std::uint64_t tick) {
     mode_ = value & 3;
-    recolour();
+    recolour(first_dot(tick));
 }
 
-void Video::recolour() {
+// A character lasts 2 T from its slot, 4 dots per T
+unsigned Video::first_dot(std::uint64_t tick) const { return tick + 2 >= next_slot_ ? 4 : 0; }
+
+void Video::recolour(unsigned from) {
     if (beam_dots_ == BeamDots::None) {
         return;
     }
     std::uint8_t* px = &work_.pixels[beam_offset_];
     if (beam_dots_ == BeamDots::Border) {
-        std::fill_n(px, 8, border_);
+        std::fill(px + from, px + 8, border_);
     } else {
-        decode(beam_byte_, mode_, palette_, px);
+        std::array<std::uint8_t, 8> dots;
+        decode(beam_byte_, mode_, palette_, dots.data());
+        std::copy(dots.begin() + from, dots.end(), px + from);
     }
 }
 
@@ -95,12 +99,10 @@ bool Video::step_character(std::span<const std::uint8_t, kBankSize> vram, VideoO
         frame_pending_ = true;
     }
     last_vsync_ = out.vsync;
-    // The blank flip-flop set by VSYNC is cleared when MA9 goes high (row 72 with the ROM's values; other R12/R13 ❓)
-    const bool ma9 = (out.ma & 0x200) != 0;
-    if (ma9 && !last_ma9_) {
+    // MA9 high holds the blank flip-flop cleared: a level, not an edge (row 72 with the ROM's values)
+    if (out.ma & 0x200) {
         vblank_ = false;
     }
-    last_ma9_ = ma9;
 
     beam_dots_ = BeamDots::None;
     if (beam_x_ < kLineChars && beam_y_ < static_cast<unsigned>(Framebuffer::kHeight)) {
@@ -183,9 +185,6 @@ void Video::new_line() {
         beam_y_ = 0;
     } else {
         ++beam_y_;
-    }
-    if (beam_y_ == kBlankLines) {
-        vblank_ = false;
     }
     frame_pending_ = false;
 }

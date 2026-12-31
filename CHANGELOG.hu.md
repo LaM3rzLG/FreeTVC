@@ -2,6 +2,18 @@
 
 A teljes, angol nyelvű változásnapló: [CHANGELOG.md](CHANGELOG.md).
 
+## Még nem kiadott
+
+Az időzítés valódi TVC-hez igazítva (64K, BASIC 1.2, TVC256k++ 0.24-es firmware).
+
+### Változott
+
+- **TVC256k++**: a rajzolás, a másolás és a PSRAM-lapozás annyi ideig tart, mint a kártyán; eddig nem került időbe. A pendrive gyors marad, a `--card256-usb-real` kapcsolóval lesz valódi sebességű.
+- **Hangmegszakítás**: az 5Bh olvasása és a megszakításkapu zárása azonnal megszakítást ad, ha a lánc b3 bitje 1; a 4095-ös hangmagasság elhagyásakor a lánc azonnal lép.
+- **Szín- és üzemmódváltás a képsor közben**: 4 képpontra pontos.
+- **6845**: R8 = 1-nél minden második kép egy sorral hosszabb; az R5 a képsor elején dől el.
+- **Kioltás**: a kép sötét marad, ha a képcím sosem éri el a 8. karaktersort (R1 = 0 vagy 1, R12 = 0), mint a valódi gépen. A BORDERLINES ezért az intró után fekete.
+
 ## 1.3.4 — 2026-12-26
 
 ### Új

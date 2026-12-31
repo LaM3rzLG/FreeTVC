@@ -39,9 +39,9 @@ public:
 
     void power_on();
 
-    void set_border(std::uint8_t value);                    // port 00h, I-G-R-B- (b7, b5, b3, b1)
-    void set_palette(unsigned index, std::uint8_t value);  // ports 60h-63h, -I-G-R-B (b6, b4, b2, b0)
-    void set_mode(std::uint8_t value);  // port 06h b1-0: 00 2-colour, 01 4-colour, 1x 16-colour
+    void set_border(std::uint8_t value, std::uint64_t tick);                    // port 00h, I-G-R-B- (b7, b5, b3, b1)
+    void set_palette(unsigned index, std::uint8_t value, std::uint64_t tick);  // ports 60h-63h, -I-G-R-B (b6, b4, b2, b0)
+    void set_mode(std::uint8_t value, std::uint64_t tick);  // port 06h b1-0: 00 2-colour, 01 4-colour, 1x 16-colour
 
     Mc6845& crtc() { return crtc_; }
     const Mc6845& crtc() const { return crtc_; }
@@ -75,10 +75,10 @@ public:
 private:
     bool step_character(std::span<const std::uint8_t, kBankSize> vram, VideoOverlay* overlay);
     void new_line();
-    // A colour or mode write shows on the character being drawn, not only from the next one
-    void recolour();
-    // The blanking ends here at the latest, when MA9 has not risen (R1 = 0); just after its place with the ROM's values
-    static constexpr unsigned kBlankLines = 20;
+    // The dot of the current character from which a colour written at `tick` shows (0 or 4)
+    unsigned first_dot(std::uint64_t tick) const;
+    // A colour or mode write shows on the character being drawn, from this dot on
+    void recolour(unsigned from);
 
     Mc6845 crtc_;
     std::uint8_t border_ = 0;               // IGRB index
@@ -86,10 +86,9 @@ private:
     std::uint8_t mode_ = 0;
 
     std::uint64_t next_slot_ = 2;  // tick of the next CRTC slot (DEB phase 2)
-    bool vblank_ = false;          // set by VSYNC, cleared when MA9 goes high or at line kBlankLines
+    bool vblank_ = false;          // set by VSYNC, cleared while MA9 is high
     bool last_hsync_ = false;
     bool last_vsync_ = false;
-    bool last_ma9_ = false;
     bool frame_pending_ = false;
     enum class BeamDots : std::uint8_t { None, Border, Paper };
     BeamDots beam_dots_ = BeamDots::None;  // what the current character shows; None: blank or drawn by a card

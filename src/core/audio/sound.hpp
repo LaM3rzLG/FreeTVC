@@ -23,11 +23,12 @@ public:
     // Counter and chain at 0, pitch 0, gates off, amplitude 0 ❓.
     void power_on();
 
-    // Port writes and the INSTART read at `tick` (half-T); each sends the new output level to `out`.
+    // Port writes and the INSTART read at `tick` (half-T); each sends the new output level to `out`. True: a sound IRQ edge,
+    // the gated b3 (b3 AND 05h b5) falling because the write closed the gate or INSTART cleared the chain.
     void set_pitch_low(std::uint8_t value, std::uint64_t tick, AudioSynth& out);  // 04h
-    void set_control(std::uint8_t value, std::uint64_t tick, AudioSynth& out);    // 05h: b3-0 pitch b11-8, b4 tone, b5 IRQ
+    bool set_control(std::uint8_t value, std::uint64_t tick, AudioSynth& out);    // 05h: b3-0 pitch b11-8, b4 tone, b5 IRQ
     void set_amplitude(std::uint8_t value, std::uint64_t tick, AudioSynth& out);  // 06h b5-2
-    void instart(std::uint64_t tick, AudioSynth& out);                           // 5Bh read: reload, clear the chain
+    bool instart(std::uint64_t tick, AudioSynth& out);                           // 5Bh read: reload, clear the chain
 
     // Steps every reload at or before `tick`; returns the sound IRQ edges (chain b3 falling, 1->0, while 05h b5 = 1).
     unsigned advance_to(std::uint64_t tick, AudioSynth& out) {
@@ -48,6 +49,7 @@ public:
     unsigned level() const { return tone_enabled_ && chain_ < 8 ? 0 : amplitude_; }
 
 private:
+    bool irq_gate() const { return irq_enabled_ && chain_ >= 8; }
     unsigned step_to(std::uint64_t tick, AudioSynth& out);
     std::uint64_t period() const { return 2 * static_cast<std::uint64_t>(0x1000 - pitch_); }  // in half-T ticks
     void set_pitch(std::uint16_t pitch, std::uint64_t tick);

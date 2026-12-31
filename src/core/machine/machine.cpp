@@ -187,7 +187,7 @@ void Machine::io_write(std::uint8_t port, std::uint8_t value) {
     case 0x0:
         switch (port) {
         case 0x00:
-            video_.set_border(value);
+            video_.set_border(value, ticks_);
             memory_.cards().border_write(value);
             break;
         case 0x01:
@@ -208,10 +208,10 @@ void Machine::io_write(std::uint8_t port, std::uint8_t value) {
                 tape_.ptr->tape_motor(ticks_, (value & 0xC0) != 0);
             }
             port05_ = value;
-            sound_.set_control(value, ticks_, audio_);
+            irq_flipflop_ |= sound_.set_control(value, ticks_, audio_);
             break;
         case 0x06: {
-            video_.set_mode(value);
+            video_.set_mode(value, ticks_);
             sound_.set_amplitude(value, ticks_, audio_);
             update_printer();
             const bool strobe = (value & 0x80) != 0;
@@ -255,7 +255,7 @@ void Machine::io_write(std::uint8_t port, std::uint8_t value) {
         }
         break;
     case 0x6:
-        video_.set_palette(port & 3, value);  // 60h-63h, mirrored up to 6Fh
+        video_.set_palette(port & 3, value, ticks_);  // 60h-63h, mirrored up to 6Fh
         break;
     case 0x7:
         if (port & 1) {
@@ -317,7 +317,7 @@ std::uint8_t Machine::io_read(std::uint8_t port) {
         case 2:
             return memory_.cards().ids();  // card IDs, 2 bits per slot: 11 = empty
         default:
-            sound_.instart(ticks_, audio_);
+            irq_flipflop_ |= sound_.instart(ticks_, audio_);
             return MemoryMap::kOpenBus;  // 5Bh INSTART: data undriven ❓, WinTVC gives 00h
         }
     case 0x7:
@@ -353,6 +353,7 @@ void Machine::advance_devices() {
     }
     if (ticks_ >= memory_.cards().next_event()) {
         memory_.cards().run_events(card_bus());
+        memory_.cards_changed();
     }
     DebugHooks* const hooks = hooks_.ptr;
     if (hooks && hooks->watch_lines && video_.beam_line() != watched_line_) {

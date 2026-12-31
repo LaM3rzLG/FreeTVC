@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "core/cards/card256.hpp"
+#include "core/cards/card256_cost.hpp"
 #include "ff.h"
 #include "diskio.h"  // after ff.h, which defines its types
 #include "lfs.h"
@@ -660,6 +661,10 @@ public:
         f.path = t.path;
         f.pos = 0;
         f.mode = mode;
+        f.sector = 0;
+        if (usb_timed(f)) {
+            card_.charge(cost::kUsbOpenSectors * cost::kUsbSector);
+        }
         if (mode & kFaSeekEnd) {
             f.pos = size_of(f);
         }
@@ -677,6 +682,19 @@ public:
         return v && v->stat(f.path, e) == kFrOk ? e.size : 0;
     }
 
+    bool usb_timed(const FatFile& f) const { return f.volume == 0 && media_ && media_->usb_timing; }
+
+    // The sectors `n` bytes at f.pos touch, but for the one FatFs has in its buffer
+    void charge_sectors(FatFile& f, std::uint64_t n) {
+        if (!usb_timed(f)) {
+            return;
+        }
+        const std::uint64_t first = f.pos / kSector;
+        const std::uint64_t last = (f.pos + n - 1) / kSector;
+        card_.charge((last - first + (first == f.sector ? 0 : 1)) * cost::kUsbSector);
+        f.sector = last;
+    }
+
     std::uint8_t f_read(FatFile& f, std::span<std::uint8_t> out, std::size_t& got) {
         got = 0;
         FatVolume* v = volume_of(f);
@@ -692,6 +710,9 @@ public:
             return kFrOk;
         }
         const std::uint8_t r = v->read(f.path, f.pos, out.first(static_cast<std::size_t>(n)), got);
+        if (got > 0) {
+            charge_sectors(f, got);
+        }
         f.pos += got;
         return r;
     }
@@ -706,6 +727,9 @@ public:
             return kFrDenied;
         }
         const std::uint8_t r = v->write(f.path, f.pos, data, put);
+        if (put > 0) {
+            charge_sectors(f, put);
+        }
         f.pos += put;
         return r;
     }

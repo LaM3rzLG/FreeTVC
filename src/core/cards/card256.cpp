@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "core/audio/synth.hpp"
+#include "core/cards/card256_cost.hpp"
 #include "core/snapshot/snapshot.hpp"
 
 namespace freetvc {
@@ -12,7 +13,7 @@ namespace {
 
 constexpr std::uint16_t kNoPsram = 0xFFFF;
 constexpr std::uint16_t kLinesAbove = 21;  // the overlay's lines above the picture ([FW] tvc-graphics.c:71-72)
-constexpr std::uint8_t kSaveVersion = 4;  // 2: the overlay; 3: storage, USB port and mouse; 4: the vSID
+constexpr std::uint8_t kSaveVersion = 5;  // 2: the overlay; 3: storage, USB port and mouse; 4: the vSID; 5: the MCU's time
 
 }  // namespace
 
@@ -79,7 +80,34 @@ void Card256::power_on() {
     mouse_buttons_ = mouse_dx_ = mouse_dy_ = 0;
     mouse_dx_sum_ = mouse_dy_sum_ = 0;
     mouse_dx_read_ = mouse_dy_read_ = false;
+    work_ps_ = busy_until_ = 0;
+    shown_until_ = {};
+    shown_code_ = {};
+    map_due_ = {UINT64_MAX, UINT64_MAX};
     overlay_power_on();
+}
+
+std::uint64_t Card256::finish_work(std::uint64_t tick) {
+    constexpr std::uint64_t kPsPerTick = 160'000;
+    if (work_ps_ != 0) {
+        busy_until_ = std::max(tick, busy_until_) + (work_ps_ + kPsPerTick - 1) / kPsPerTick;
+        work_ps_ = 0;
+    }
+    return std::max(tick, busy_until_);
+}
+
+void Card256::run_events(const CardBus& bus) {
+    for (unsigned unit = 0; unit < 2; ++unit) {
+        if (map_due_[unit] <= bus.tick) {
+            map_due_[unit] = UINT64_MAX;
+            unit_page_[unit] = static_cast<std::uint8_t>(kFastPages + unit);
+        }
+    }
+}
+
+std::uint8_t Card256::busy_register(std::uint8_t index, std::uint8_t value, std::uint64_t tick) const {
+    const unsigned i = index == 0xC0 ? 0 : index == 0xC6 ? 1 : index == 0xD6 ? 2 : 3;
+    return i < 3 && tick < shown_until_[i] ? shown_code_[i] : value;
 }
 
 // One press: a warm reset of the overlay; a second within a second reboots the MCU ([FW] tvc-graphics.c reset_handler)
@@ -176,7 +204,7 @@ std::uint8_t Card256::io_read(unsigned port, const CardBus& bus) {
         if (index >= 0xE0) {
             vsid_.compute_to(vsid_clock(bus.tick));  // the registers as the blocks computed so far left them
         }
-        return read_register(index);
+        return busy_register(index, read_register(index), bus.tick);
     }
     case 2:
         return increment_[set];
@@ -475,10 +503,10 @@ void Card256::write_register(std::uint8_t index, std::uint8_t value, const CardB
         unit_page_[index & 1] = value == 0xFF ? 0xFF : value & 0x0F;
         break;
     case 0xB2:
-        map_psram(0, value);
+        map_psram(0, value, bus.tick);
         break;
     case 0xB4:
-        map_psram(1, value);
+        map_psram(1, value, bus.tick);
         break;
     case 0xB7:
         if (value < 2) {
@@ -489,6 +517,8 @@ void Card256::write_register(std::uint8_t index, std::uint8_t value, const CardB
         function_ = value;
         run_function(value, bus);
         function_ = 0xFF;
+        shown_code_[0] = value;
+        shown_until_[0] = finish_work(bus.tick);
         break;
     case 0xC1:
         param_start_ = value;
@@ -503,6 +533,8 @@ void Card256::write_register(std::uint8_t index, std::uint8_t value, const CardB
         chain_ = value;
         run_chain(value, bus);
         chain_ = 0xFF;
+        shown_code_[1] = value;
+        shown_until_[1] = finish_work(bus.tick);
         break;
     case 0xC7:
         function_bitmap_base_ = value == 0xFF ? 0xFF : value & 0x03;
@@ -511,8 +543,10 @@ void Card256::write_register(std::uint8_t index, std::uint8_t value, const CardB
         mouse_speed_ = value & 0x7F;
         break;
     case 0xD6:
-        // The command runs at once; the card shows its code while busy, which the Z80 never sees here
+        // The card shows the command's code while busy
         storage_status_ = storage_command(value, bus);
+        shown_code_[2] = value;
+        shown_until_[2] = finish_work(bus.tick);
         break;
     case 0xDC:
         debug_ = value;
@@ -523,11 +557,12 @@ void Card256::write_register(std::uint8_t index, std::uint8_t value, const CardB
 }
 
 // Back to PSRAM what the window held, then the new page in ([FW] processPSRAMMapping, 675ff.)
-void Card256::map_psram(unsigned unit, std::uint8_t page) {
+void Card256::map_psram(unsigned unit, std::uint8_t page, std::uint64_t tick) {
     std::uint8_t* window = fast_.data() + static_cast<std::size_t>(kFastPages + unit) * kPageSize;
     if (psram_mapped_[unit] != page) {
         if (psram_mapped_[unit] != kNoPsram) {
             std::copy_n(window, kPageSize, psram_page_for_write(psram_mapped_[unit]));
+            charge(cost::kMapPageOut);
         }
         if (const auto& from = psram_[page]) {
             std::copy_n(from->begin(), kPageSize, window);
@@ -535,8 +570,13 @@ void Card256::map_psram(unsigned unit, std::uint8_t page) {
             std::fill_n(window, kPageSize, std::uint8_t{0});
         }
         psram_mapped_[unit] = page;
+        charge(cost::kMapPageIn);
     }
-    unit_page_[unit] = static_cast<std::uint8_t>(kFastPages + unit);
+    if (const std::uint64_t due = finish_work(tick); due > tick) {
+        map_due_[unit] = due;
+    } else {
+        unit_page_[unit] = static_cast<std::uint8_t>(kFastPages + unit);
+    }
 }
 
 std::uint8_t* Card256::psram_page_for_write(unsigned page) {
@@ -680,6 +720,13 @@ void Card256::save(ChunkWriter& w) const {
     w.u64(mcu_start_);
     w.f32(vsid_level_);
     w.boolean(vsid_drop_);
+    w.u64(busy_until_);
+    for (unsigned i = 0; i < 3; ++i) {
+        w.u64(shown_until_[i]);
+        w.u8(shown_code_[i]);
+    }
+    w.u64(map_due_[0]);
+    w.u64(map_due_[1]);
 }
 
 void Card256::load(ChunkReader& r) {
@@ -723,6 +770,9 @@ void Card256::load(ChunkReader& r) {
                             &storage_status_, &debug_}) {
         *v = r.u8();
     }
+    work_ps_ = busy_until_ = 0;
+    shown_until_ = {};
+    map_due_ = {UINT64_MAX, UINT64_MAX};
     vsid_.power_on();
     mcu_start_ = 0;
     vsid_level_ = 0.0f;
@@ -802,6 +852,16 @@ void Card256::load(ChunkReader& r) {
     mcu_start_ = r.u64();
     vsid_level_ = r.f32();
     vsid_drop_ = r.boolean();
+    if (version < 5) {
+        return;  // a version 4 snapshot: the MCU idle
+    }
+    busy_until_ = r.u64();
+    for (unsigned i = 0; i < 3; ++i) {
+        shown_until_[i] = r.u64();
+        shown_code_[i] = r.u8();
+    }
+    map_due_[0] = r.u64();
+    map_due_[1] = r.u64();
 }
 
 }  // namespace freetvc

@@ -121,6 +121,7 @@ void print_usage(std::FILE* out) {
                  "  --card256-rom FILE  the TVC256k++ with this 12 KiB ROM image\n"
                  "  --card256-usb WHAT  the TVC256k++'s USB port: a folder as the pendrive (drive 0, written to), or\n"
                  "                      mouse (the monitor's card256 mouse moves it)\n"
+                 "  --card256-usb-real  the pendrive's opens and reads take as long as on a real card (about 60 KB/s)\n"
                  "  --card256-flash F   its flash drive (drive 2): a littlefs image or a folder packed into one; without\n"
                  "                      it card256-flash.bin is found like the system ROMs\n"
                  "  --port02 VALUE      write the page register before starting (B0 = all RAM)\n"
@@ -399,6 +400,7 @@ int main(int argc, char** argv) {
     std::string card256_rom_path;
     std::string card256_usb;
     std::string card256_flash;
+    bool card256_usb_real = false;
     std::vector<std::pair<unsigned, std::string>> disks;
     std::string screenshot_path;
     std::string snapshot_path;
@@ -630,6 +632,8 @@ int main(int argc, char** argv) {
             if (has_value && std::string_view(argv[i + 1]).size() == 1 && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '3') {
                 card256_slot = static_cast<unsigned>(argv[++i][0] - '0');
             }
+        } else if (arg == "--card256-usb-real") {
+            card256_usb_real = true;
         } else if (arg == "--card256-rom" && has_value) {
             card256_rom_path = argv[++i];
             if (!card256_slot) {
@@ -1087,6 +1091,7 @@ int main(int argc, char** argv) {
     }
     if (card256_slot) {
         tape.set_card256_rom(card256_rom);
+        tape.card256_host().media().usb_timing = card256_usb_real;
         if (!card256_usb.empty() && !tape.card256_usb(card256_usb, error)) {
             std::fprintf(stderr, "freetvc-headless: --card256-usb: %s\n", error.c_str());
             return kExitError;

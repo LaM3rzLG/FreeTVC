@@ -134,6 +134,7 @@ void Mc6845::load(ChunkReader& r) {
 void Mc6845::save_line_end(ChunkWriter& w) const {
     w.boolean(last_raster_);
     w.boolean(last_row_);
+    w.boolean(last_adjust_);
 }
 
 void Mc6845::load_line_end(ChunkReader& r) {
@@ -143,6 +144,7 @@ void Mc6845::load_line_end(ChunkReader& r) {
     }
     last_raster_ = r.boolean();
     last_row_ = r.boolean();
+    last_adjust_ = r.at_end() ? adjust_lines_ + 1 >= adjust_total() : r.boolean();
 }
 
 void Video::save(ChunkWriter& w) const {
@@ -154,7 +156,7 @@ void Video::save(ChunkWriter& w) const {
     w.boolean(vblank_);
     w.boolean(last_hsync_);
     w.boolean(last_vsync_);
-    w.boolean(last_ma9_);
+    w.boolean(false);  // was MA9's last level
     w.boolean(frame_pending_);
     w.u32(beam_x_);
     w.u32(beam_y_);
@@ -174,7 +176,7 @@ void Video::load(ChunkReader& r) {
     vblank_ = r.boolean();
     last_hsync_ = r.boolean();
     last_vsync_ = r.boolean();
-    last_ma9_ = r.boolean();
+    r.boolean();
     frame_pending_ = r.boolean();
     beam_x_ = r.u32();
     beam_y_ = r.u32();

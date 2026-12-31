@@ -23,6 +23,7 @@ void Mc6845::reset_counters() {
     ra_ = 0;
     last_raster_ = false;
     last_row_ = false;
+    last_adjust_ = false;
     in_adjust_ = false;
     adjust_lines_ = 0;
     ma_ = 0;
@@ -46,6 +47,9 @@ std::uint8_t Mc6845::read() const { return address_ >= 14 && address_ < kRegiste
 Mc6845::Output Mc6845::step() {
     if (h_ < kLineEndCompareChars) {
         compare_line_end();
+    }
+    if (h_ < kAdjustEndCompareChars) {
+        last_adjust_ = adjust_lines_ + 1 >= adjust_total();
     }
     Output out;
     out.ma = ma_;
@@ -84,20 +88,24 @@ void Mc6845::compare_line_end() {
     last_row_ = row_ == (regs_[4] & 0x7Fu);
 }
 
+// Interlace sync (R8 = 1) makes every second field one line longer
+unsigned Mc6845::adjust_total() const { return (regs_[5] & 0x1Fu) + ((regs_[8] & 3u) == 1 ? ~field_ & 1u : 0u); }
+
 void Mc6845::end_of_line() {
     if (vsync_left_ > 0) {
         --vsync_left_;
     }
     if (in_adjust_) {
         ra_ = (ra_ + 1) & 0x1F;
-        if (++adjust_lines_ >= (regs_[5] & 0x1Fu)) {
+        ++adjust_lines_;
+        if (last_adjust_) {
             start_frame();
         }
     } else if (last_raster_) {
         ra_ = 0;
         row_start_ = next_row_start_;
         if (last_row_) {
-            if ((regs_[5] & 0x1F) != 0) {
+            if (adjust_total() != 0) {
                 // The adjust lines count as row R4 + 1, so R6 can blank them
                 in_adjust_ = true;
                 adjust_lines_ = 0;

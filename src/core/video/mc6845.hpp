@@ -21,6 +21,7 @@ public:
     static constexpr unsigned kRegisters = 18;
     // R9 and R4 are compared only in a line's first characters; later writes do not change how that line ends.
     static constexpr unsigned kLineEndCompareChars = 2;
+    static constexpr unsigned kAdjustEndCompareChars = 3;  // the same for R5 in an adjust line
     static constexpr unsigned kVsyncLines = 16;  // fixed on the MC6845; R3 b7-4 are ignored
 
     // Signals for the character being fetched in this clock.
@@ -57,6 +58,7 @@ public:
 
 private:
     void compare_line_end();
+    unsigned adjust_total() const;
     void end_of_line();
     void start_frame();
     void check_row_start();
@@ -70,6 +72,7 @@ private:
     unsigned ra_ = 0;
     bool last_raster_ = false;  // this line is its row's last (R9)
     bool last_row_ = false;     // this row is the frame's last (R4)
+    bool last_adjust_ = false;  // this adjust line is the frame's last (R5)
     bool in_adjust_ = false;
     unsigned adjust_lines_ = 0;
     std::uint16_t ma_ = 0;

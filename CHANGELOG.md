@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Timing matched to a real TVC (64K, BASIC 1.2, TVC256k++ firmware 0.24).
+
+### Changed
+
+- **TVC256k++**: drawing, copying and PSRAM paging take as long as on the card; before, they took no time. The pendrive stays fast; `--card256-usb-real` gives it the real speed.
+- **Sound interrupt**: reading 5Bh or closing the interrupt gate raises it at once when the chain's b3 is high; leaving pitch 4095 steps the chain at once.
+- **Colour and graphics mode changes in the middle of a line** are exact to 4 dots.
+- **6845**: R8 = 1 makes every second field one line longer; R5 is decided at the start of the line.
+- **Blanking**: the picture stays black when the display address never reaches row 8 (R1 = 0 or 1 with R12 = 0), as on the real machine. BORDERLINES is therefore black after its intro.
+
 ## 1.3.4 — 2026-12-26
 
 ### New

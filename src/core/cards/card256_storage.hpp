@@ -69,6 +69,7 @@ struct Card256Media {
     Card256Usb usb = Card256Usb::None;  // what is plugged in; the card follows it at every access
     FatVolume* pendrive = nullptr;  // the pendrive's folder
     std::shared_ptr<const std::vector<std::uint8_t>> flash;  // the flash drive's littlefs image (15 MiB on the card), or none
+    bool usb_timing = false;  // the pendrive's opens and reads take as long as on a real card
     bool flash_valid = false;  // card256_flash_valid(*flash), set with it
 };
 

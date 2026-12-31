@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/cards/card256.hpp"
+#include "core/cards/card256_cost.hpp"
 
 namespace freetvc {
 
@@ -52,8 +53,15 @@ void Card256::draw_line(std::int16_t x1, std::int16_t y1, std::int16_t x2, std::
     const int sx = x1 < x2 ? 1 : -1;
     const int sy = y1 < y2 ? 1 : -1;
     int err = dx - dy;
+    charge(cost::kLineStart);
+    // A step's time by the axes the line moves along
+    const std::uint64_t steps = static_cast<std::uint64_t>(std::max(dx, dy)) + 1;
+    const std::uint64_t both = static_cast<std::uint64_t>(std::min(dx, dy));
+    const std::uint64_t step = (both * cost::kStepXY + (steps - both) * (dx >= dy ? cost::kStepX : cost::kStepY)) / steps;
     for (;;) {
-        if (x >= 0 && x < 256 && y >= 0 && y < screen_height_) {
+        const bool inside = x >= 0 && x < 256 && y >= 0 && y < screen_height_;
+        charge(inside ? step : cost::kStepOutside);
+        if (inside) {
             set_dot(static_cast<std::uint8_t>(x), static_cast<std::uint8_t>(y), colour);
         }
         if (x == x2 && y == y2) {
@@ -73,15 +81,19 @@ void Card256::draw_line(std::int16_t x1, std::int16_t y1, std::int16_t x2, std::
 
 // [FW] draw_horizontal_line_impl: odd left and even right ends by pixel, the bytes between in one fill
 void Card256::draw_hline(std::int16_t x1, std::int16_t x2, std::int16_t y, std::uint8_t colour) {
+    charge(cost::kHline);
     if (x1 % 2) {
+        charge(cost::kHlineDot);
         set_dot(static_cast<std::uint8_t>(x1), static_cast<std::uint8_t>(y), colour);
         ++x1;
     }
     if (x2 % 2 == 0) {
+        charge(cost::kHlineDot);
         set_dot(static_cast<std::uint8_t>(x2), static_cast<std::uint8_t>(y), colour);
         --x2;
     }
     if (x2 > x1) {
+        charge(static_cast<std::uint64_t>((x2 - x1 + 1) >> 1) * cost::kHlineByte);
         const auto at = static_cast<std::uint32_t>(static_cast<std::int32_t>(draw_base_) + y * 128 + (x1 >> 1));
         for (int i = 0; i < (x2 - x1 + 1) >> 1; ++i) {
             fast_put(at + static_cast<std::uint32_t>(i), static_cast<std::uint8_t>((colour << 4) + colour));
@@ -94,6 +106,7 @@ void Card256::draw_hline_2c(std::int16_t x1, std::int16_t x2, std::int16_t y, st
     if (x1 > x2) {
         std::swap(x1, x2);
     }
+    charge(cost::kHline2c + static_cast<std::uint64_t>((x2 - x1 + 1) >> 1) * cost::kHline2cByte);
     if (x1 % 2) {
         set_dot(static_cast<std::uint8_t>(x1), static_cast<std::uint8_t>(y), two & 0x0F);
         ++x1;
@@ -172,11 +185,13 @@ std::uint8_t Card256::flood_fill(std::uint8_t start_x, std::uint8_t start_y, std
             --left;
         }
         ++left;
+        charge(static_cast<std::uint64_t>(px - left + 2) * cost::kFloodLook);
         int right = px;
         while (right < 256 && get_dot(static_cast<std::uint8_t>(right), py) == target) {
             ++right;
         }
         --right;
+        charge(static_cast<std::uint64_t>(std::max(right - px, 0) + 2) * cost::kFloodLook);
         if (right >= left) {
             if (two_colours) {
                 draw_hline_2c(static_cast<std::int16_t>(left), static_cast<std::int16_t>(right), static_cast<std::int16_t>(y), (y & 1) ? odd : even);
@@ -189,6 +204,7 @@ std::uint8_t Card256::flood_fill(std::uint8_t start_x, std::uint8_t start_y, std
                 continue;
             }
             bool in_segment = false;
+            charge(static_cast<std::uint64_t>(std::max(right - left + 1, 0)) * cost::kFloodLook);
             for (int i = left; i <= right; ++i) {
                 if (get_dot(static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(ny)) == target) {
                     if (!in_segment) {
@@ -224,6 +240,7 @@ std::uint8_t Card256::ellipse(std::uint32_t at, bool fill) {
     auto dy = static_cast<std::int32_t>(two_a2 * static_cast<std::uint32_t>(y));
 
     const auto plot = [&](std::uint8_t px, std::uint8_t py) {
+        charge(cost::kEllipseStep);
         if (fill) {
             if (xc - px > 256 || xc + px < 0 || yc - py > screen_height_ || yc + py < 0) {
                 return;
@@ -239,6 +256,7 @@ std::uint8_t Card256::ellipse(std::uint32_t at, bool fill) {
         for (const int xx : {xc + px, xc - px}) {
             for (const int yy : {yc + py, yc - py}) {
                 if (xx >= 0 && xx < 256 && yy >= 0 && yy < screen_height_) {
+                    charge(cost::kDot);
                     set_dot(static_cast<std::uint8_t>(xx), static_cast<std::uint8_t>(yy), pen_colour_);
                 }
             }
@@ -297,8 +315,11 @@ std::uint8_t Card256::copy_image_block(std::uint32_t at) {
     const bool psram = (source & kPsramFlag) != 0;
     source &= kPsramFlag - 1;
     const auto src = [&](std::uint32_t a) { return psram ? psram_read(a) : fast_get(a); };
+    const bool shifted = (x0 & 1) != (std::min<int>(0, dest_x) & 1);
+    const std::uint64_t byte_cost = (shifted ? cost::kBlockShiftedByte : cost::kBlockByte) + (psram ? cost::kBlockPsramByte : 0);
     // A byte's pixels where the source is not colour 8
     const auto put = [&](std::uint32_t t, std::uint8_t s) {
+        charge(byte_cost);
         std::uint8_t mask = 0xFF;
         if ((s & 0x0F) == kTransparent) {
             mask &= 0xF0;
@@ -315,6 +336,7 @@ std::uint8_t Card256::copy_image_block(std::uint32_t at) {
     std::uint32_t s0 = source + static_cast<std::uint32_t>(skipped_lines) * line_bytes + static_cast<std::uint32_t>(skipped >> 1);
     std::uint32_t t0 = draw_base_ + static_cast<std::uint32_t>(y) * 128 + static_cast<std::uint32_t>(x0 >> 1);
     for (; y < dest_y + height && y < screen_height_; ++y, s0 += line_bytes, t0 += 128) {
+        charge(cost::kBlockLine);
         int x = x0;
         std::uint32_t s = s0;
         std::uint32_t t = t0;
@@ -380,6 +402,7 @@ std::uint8_t Card256::copy_sub_image(std::uint32_t at) {
         if (dst_y + dy >= screen_height_) {
             break;
         }
+        charge(cost::kSubImageLine);
         int sx = src_x;
         if (sy >= 0 && sy < s_height) {
             offset = source + static_cast<std::uint32_t>(sy) * line_bytes;
@@ -391,6 +414,7 @@ std::uint8_t Card256::copy_sub_image(std::uint32_t at) {
             if (dst_x + dx > 255) {
                 break;
             }
+            charge(cost::kSubImagePixel + (psram ? cost::kSubImagePsramPixel : 0));
             std::uint8_t colour = def_colour;
             if (sy >= 0 && sy < s_height && sx >= 0 && sx < s_width) {
                 const std::uint32_t a = offset + static_cast<std::uint32_t>(sx >> 1);
@@ -413,10 +437,12 @@ std::uint8_t Card256::fill_triangle(std::uint32_t at) {
     std::int16_t y2 = param_s16(at + 6);
     std::int16_t x3 = param_s16(at + 8);
     std::int16_t y3 = param_s16(at + 10);
+    charge(cost::kTriangleTest);
     if (wrap32(static_cast<std::int64_t>(x2 - x1) * (y3 - y1) - static_cast<std::int64_t>(y2 - y1) * (x3 - x1)) > 0) {
         return 0;
     }
     const std::uint8_t two = fast_get(at + 12);
+    charge(cost::kTriangleSetup);
     select_draw_bitmap();
     if (y1 > y2) {
         std::swap(y1, y2);
@@ -500,6 +526,7 @@ void Card256::scroll_text_up() {
 }
 
 void Card256::print_code(std::uint8_t code) {
+    charge(cost::kChar);
     const std::uint32_t cell = text_y_ * 32u + text_x_;
     fast_put((screen_base_ & 0x3Fu) * 0x400 + cell, code);
     fast_put((colour_base_ & 0x3Fu) * 0x400 + cell, text_colour_);
@@ -597,6 +624,7 @@ std::optional<std::uint8_t> Card256::call_graphics(std::uint8_t code, std::uint3
     const std::uint32_t rows = screen_height_ / 8;
     switch (code) {
     case 0x00:  // clear_text_screen: A1h/A2h unmasked here
+        charge(64 * rows * cost::kClearByte);
         for (std::uint32_t i = 0; i < 32 * rows; ++i) {
             fast_put(screen_base_ * 0x400u + i, 0x20);
             fast_put(colour_base_ * 0x400u + i, text_colour_);
@@ -604,12 +632,14 @@ std::optional<std::uint8_t> Card256::call_graphics(std::uint8_t code, std::uint3
         text_x_ = text_y_ = 0;
         return 0;
     case 0x01:  // clear_bitmap_screen: all colour 8
+        charge(128u * screen_height_ * cost::kClearByte);
         select_draw_bitmap();
         for (std::uint32_t i = 0; i < 128u * screen_height_; ++i) {
             fast_put(draw_base_ + i, 0x88);
         }
         return 0;
     case 0x02:
+        charge(cost::kPrintOne);
         print_code(fast_get(at));
         return 0;
     case 0x03:
@@ -655,6 +685,7 @@ std::optional<std::uint8_t> Card256::call_graphics(std::uint8_t code, std::uint3
         if (start + length > 256 * 1024) {
             return 1;
         }
+        charge(length * cost::kReplaceByte);
         for (std::uint32_t i = 0; i < length; ++i) {
             std::uint8_t b = fast_get(start + i);
             if ((b & 0x0F) == from) {
