@@ -4,6 +4,8 @@
 # `cmake -DFREETVC_ROM_OUT=<dir> [-DFREETVC_ROM_SKIP="<image>;..."] -P cmake/FreeTVCRoms.cmake` fills any folder;
 # a skipped image is only listed in the notice, its pieces are not downloaded. freeTVC's --fetch-roms reads the same list.
 
+cmake_policy(SET CMP0057 NEW)  # if(IN_LIST), off by default in script mode
+
 set(FREETVC_ROM_LIST "${CMAKE_CURRENT_LIST_DIR}/../data/roms.txt")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FREETVC_ROM_LIST}")
 
