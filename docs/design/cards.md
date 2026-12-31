@@ -242,7 +242,7 @@ Sources: https://github.com/dikdom/TVC256kplusplus at commit `4580b144a9b9` (fir
 
 ### Registers
 
-Index 00h–FFh through ports +1/+5; [FW] `initRegisterPointers` (486ff.) gives each register a read and a write place, `process_queue_cycle` (722ff.) the follow-up of a write. The firmware runs follow-ups on its main loop, microseconds later; here they take effect at once, except those with a time of their own ([MCU time](#mcu-time)).
+Index 00h–FFh through ports +1/+5; [FW] `initRegisterPointers` (486ff.) gives each register a read and a write place, `process_queue_cycle` (722ff.) the follow-up of a write. The value lands in the register's place at once and as it is; for 60h–DFh a message then goes to the main loop, which masks it, rebuilds the bit words or does the work ([MCU time](#mcu-time)). While the MCU is idle that is the same moment here (on the card some microseconds later ❓); while it works, the masks, the 90h–95h words and everything the main loop alone changes (90h–95h, A9h, B2h–B5h, B7h, D5h) wait for it.
 
 | Index | Read | Write |
 |---|---|---|
@@ -257,9 +257,9 @@ Index 00h–FFh through ports +1/+5; [FW] `initRegisterPointers` (486ff.) gives 
 | A5h, A6h | scroll X, Y | stored, masked 87h |
 | A7h | border (IRGB) | stored, masked 0Fh; **port 00h writes land here too**, IGRB turned into IRGB ([FW] `irq_handler_border_io`) |
 | A8h | the overlay's line counter, low byte: 21 after power-on, then the line being built ([Overlay](#overlay)) | ignored |
-| A9h | screen height (240) | 2–239 sets it |
-| B0h/B1h | U2/U3 fast-RAM page (power-on 04h/05h), 10h/11h while PSRAM is mapped | FFh, or the value masked to 0Fh |
-| B2h–B5h | the PSRAM page mapped at U2 / U3 (16-bit, FFFFh none) | B2h/B4h map PSRAM page n (0–255) at U2/U3; B3h/B5h only latch |
+| A9h | screen height (240) | 2–239 sets it; ⚠ 240 is refused, although the manual gives it as the maximum |
+| B0h/B1h | U2/U3 fast-RAM page (power-on 04h/05h), 10h/11h while PSRAM is mapped | FFh, or the value, masked to 0Fh by the main loop: written while a PSRAM page is being copied to this unit, the mask then turns 10h/11h into page 0/1 |
+| B2h–B5h | the PSRAM page mapped at U2 / U3 (16-bit, FFFFh none) | B2h/B4h map PSRAM page n (0–255) at U2/U3; B3h/B5h do nothing in firmware 0.24 (⚠ the manual and 0.25: the page's ninth bit) |
 | B6h | PSRAM size in MiB: 8 | ignored |
 | B7h | ROM bank | 0/1 selects the bank |
 | C0h | the function running, FFh when done | runs function n |
@@ -282,7 +282,13 @@ PSRAM mapping ([FW] `processPSRAMMapping`, 675ff.): mapping page n at U2 first c
 
 ### MCU time
 
-The MCU works on one thing at a time. A function (C0h), a chain (C6h), a PSRAM mapping (B2h/B4h) and a storage command (D6h) queue behind the work under way; C0h, C6h and D6h read their code until theirs is done, and a PSRAM page appears in U2/U3 when it has been copied. The results are in memory from the start of the call: a program that reads or overwrites them too early is not caught.
+The MCU works on one thing at a time, in the order of the writes ([FW] `process_queue_cycle`); every write to 60h–DFh is a message in its queue. What follows from it, as on the card:
+
+- C0h, C6h and D6h read their code until the work is done, and a PSRAM page appears in U2/U3 when it has been copied.
+- Only the register and the value are queued. The parameter block's address (C1h, B0h/B1h) and its bytes are read when the function starts, a chain's entry when its turn comes: parameters overwritten while a call waits are the ones it gets.
+- C0h/C6h turn FFh when the first of two calls ends, although the second still waits; C2h holds the first one's result until the second ends.
+- What a function writes to fast RAM appears over its time, spread by its costs, so results read too early are the old bytes. Its reads all happen at its start ⚑, and PSRAM, card RAM (IOMEM) and registers it changes show at once ⚑.
+- The queue's positions are 8 bits: 256 messages waiting look like none, and all are lost.
 
 The costs are in `card256_cost.hpp`, fitted to a real card (fw 0.24 in a 64K TVC, chains of up to 200 calls timed between two cursor interrupts). ✓ Of 58 measurements 56 come within 6 % or 0.1 µs; a 5-line triangle is 25 % too fast (1.7 for 2.2 µs) and 256 bytes to PSRAM (14) 7 % too slow. ❓ Fitted to a single measurement each: function 11, the 02h character; ZX7 to one picture into fast RAM. Not measured: an image block from PSRAM at an odd distance.
 
@@ -482,7 +488,7 @@ Debuggers see the card's pages as the U2/U3 banks (what answers there) and its I
 
 - Not checked: a real card; the pendrive and flash dialogs in the GUI (the options and the menu's direct items were); a DSK on the PSRAM or flash drive with the card ROM (unit level on the pendrive only); the mouse's buttons in a program; rewind with storage in the GUI (unit level: snapshot and copy); a SID tune against a recording of a real card; Wolfenstein 3D's `Wolf2dfx`, `WolfSID`, the GameCard's sound in it, later levels.
 - Wolfenstein 3D's title and some 3D surfaces show every other raster line dark ❓. Neither `title.bin` nor `titlep.bin` has alternating rows, so either the game draws them so (a scanline shading) or the overlay path differs from the card; no screenshot from the author or a real card was found to compare.
-- The overlay's ❓ items: which pixel of a pair 16-colour mode shows, the pixel offset against the TVC's own, the pins after a reset, the firmware's compute time inside a line. The firmware's main-loop delays are modelled only for functions, PSRAM mapping and storage commands.
+- The overlay's ❓ items: which pixel of a pair 16-colour mode shows, the pixel offset against the TVC's own, the pins after a reset, the firmware's compute time inside a line. The idle main loop's own delay is not modelled ([MCU time](#mcu-time)).
 - Storage's ❓ items: the FatFs version and code page, handle values, the pendrive's directory order and alias numbering, DSK writes on the flash drive; function 36's overrun ⚑.
 - The vSID's level against the TVC tone ❓ (not measured), and whether the card's output latency (one block, 3 ms) matters to anything; `sin`/`cos`/`tan` may differ from the MCU's library in the last bit ❓.
 - Debugger bank views exist only for U2/U3 and `CARDn`, not for the other fast-RAM pages or the PSRAM.

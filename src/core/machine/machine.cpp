@@ -326,7 +326,11 @@ std::uint8_t Machine::io_read(std::uint8_t port) {
     case 0x2:
     case 0x3:
     case 0x4:
-        return memory_.cards().io_read((port >> 4) - 1, port & 15, card_bus());
+        {
+            const std::uint8_t value = memory_.cards().io_read((port >> 4) - 1, port & 15, card_bus());
+            memory_.cards_changed();  // the card's own processor may have changed its pages by now
+            return value;
+        }
     default:
         return MemoryMap::kOpenBus;  // write-only ports
     }

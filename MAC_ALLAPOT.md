@@ -135,6 +135,7 @@ működnek, az MCP-vezérlés és az időzítés ellenőrizve.
 - Mérőprogramok, fotók, táblázat: `~/Documents/TVC Projects/TorusProject/meres/` (`OSSZEHASONLITAS.md`; `szoveg_uj.sh` = újramérés).
 - Átírva: a TVC256k++ műveleteinek ideje (`card256_cost.hpp`), hangmegszakítás, kioltás (MA9 szintje), szín- és üzemmódváltás 4 képpontra, R5, R8 = 1.
   `--card256-usb-real` = valódi sebességű pendrive (alapból gyors).
+- TVC256k++: minden 60h–DFh írás az MCU egyetlen sorába kerül, mint a firmware-ben (docs/design/cards.md, „MCU time”); pillanatkép-verzió 6, az 5-ös betölthető.
 - Nem követi: R8 = 3, a B0h/B1h elvesző írása, billentyűpergés, a lebegő sín (70h, 72h, üres CART), 59h b5 nyugalmi 1.
 - A BORDERLINES az intró után fekete (R1 = 1, R12 = 0); a valódi gépen is eltűnik a képe (a felhasználó, 12-31).
 - A `tests/` nincs hozzáigazítva és nem futott: a `card256_*` (C0h/B0h azonnali visszaolvasása) és a `video_test`, `sound_test` egyes elvárásai a régi viselkedést várják.

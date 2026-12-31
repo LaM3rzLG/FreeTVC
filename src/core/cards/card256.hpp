@@ -33,6 +33,8 @@ public:
     static constexpr std::size_t kFastSize = (kFastPages + kWindowPages) * kPageSize;
     static constexpr unsigned kPsramPages = 512;
     static constexpr std::size_t kPsramSize = kPsramPages * kPageSize;
+    // A page number past the windows stands in B0h/B1h until the main loop cuts it to 4 bits; the card shows other memory of the MCU then ⚑
+    static constexpr std::uint32_t ram_page(std::uint8_t page) { return page < kFastPages + kWindowPages ? page : page & 0x0Fu; }
     static constexpr std::uint8_t kVersionMajor = 0x00;  // firmware 0.24
     static constexpr std::uint8_t kVersionMinor = 24;
 
@@ -57,8 +59,8 @@ public:
     void advance_audio(std::uint64_t tick, AudioSynth& out) override;
     VideoOverlay* overlay() override { return this; }
     bool irq() const override { return irq_; }
-    // A PSRAM page (B2h/B4h) appears in its unit when the MCU has copied it
-    std::uint64_t next_event() const override { return std::min(map_due_[0], map_due_[1]); }
+    // The MCU's work goes on beside the Z80: its writes appear, its next step starts
+    std::uint64_t next_event() const override;
     void run_events(const CardBus& bus) override;
     void video_character(bool display, bool vsync, std::uint8_t mode, std::uint8_t* px) override;
 
@@ -106,6 +108,7 @@ private:
     std::uint64_t vsid_tick(std::uint64_t clock) const { return mcu_start_ + (clock * 8525 + 1343) / 1344; }
     std::uint8_t read_register(std::uint8_t index);
     void write_register(std::uint8_t index, std::uint8_t value, const CardBus& bus);
+    void store_register(std::uint8_t index, std::uint8_t value);
     void rebuild_sprite_words();
     void load_pictures();  // card256_overlay.cpp
     void overlay_power_on();
@@ -116,28 +119,33 @@ private:
                       bool front) const;
     std::uint16_t background_hits() const;
     void select_rom_bank(unsigned bank);
-    void map_psram(unsigned unit, std::uint8_t page, std::uint64_t tick);
+    void start_map(unsigned unit);
+    void end_map(unsigned unit);
     std::uint8_t* psram_page_for_write(unsigned page);
 
     // Register C0h/C6h functions (card256_functions.cpp); `at` is the parameter block's fast-RAM offset
     std::uint8_t call(std::uint8_t code, std::uint32_t at, const CardBus& bus);
-    // The MCU's time for the work being done, in ps; its results are there at once, only the end is timed (card256_cost.hpp)
+    // The MCU's time for the work being done, in ps (card256_cost.hpp)
     void charge(std::uint64_t ps) { work_ps_ += ps; }
-    // Queues the charged work behind the work under way; the tick when it is done
-    std::uint64_t finish_work(std::uint64_t tick);
-    // The code a register shows while its work runs, else its own value
-    std::uint8_t busy_register(std::uint8_t index, std::uint8_t value, std::uint64_t tick) const;
+    // [FW] process_queue_cycle: register writes wait in a queue, one is worked on at a time
+    void queue_message(std::uint8_t index, std::uint8_t value, const CardBus& bus);
+    void advance_mcu(const CardBus& bus);
+    void start_message(const CardBus& bus);
+    void start_chain_entry(const CardBus& bus);
+    bool end_step();  // true: the chain has another entry
+    void follow_up(std::uint8_t index, std::uint8_t value);
+    void show_writes(std::uint64_t ps);
+    void clear_mcu();
     std::uint32_t param_size(std::uint8_t code, std::uint32_t at) const;
-    // The parameter block's page; a PSRAM page still being copied is there by the time a function runs
-    std::uint8_t param_page() const {
-        const unsigned unit = param_start_ >> 7;
-        return map_due_[unit] != UINT64_MAX ? static_cast<std::uint8_t>(kFastPages + unit) : unit_page_[unit];
-    }
-    void run_function(std::uint8_t code, const CardBus& bus);
-    void run_chain(std::uint8_t count, const CardBus& bus);
+    // The parameter block's fast-RAM offset as C1h and B0h/B1h stand now; no value without a fast-RAM page
+    std::optional<std::uint32_t> param_block() const;
+    static bool built(std::uint8_t code);
     std::uint8_t fast_get(std::uint32_t address) const { return address < fast_.size() ? fast_[address] : 0; }
     void fast_put(std::uint32_t address, std::uint8_t value) {
         if (address < fast_.size()) {
+            if (recording_) {
+                writes_.push_back({mcu_ps_ + work_ps_, address, fast_[address], value});
+            }
             fast_[address] = value;
         }
     }
@@ -370,10 +378,29 @@ private:
 
     // The MCU's main loop does one thing at a time ([FW] process_queue_cycle)
     std::uint64_t work_ps_ = 0;
-    std::uint64_t busy_until_ = 0;
-    std::array<std::uint64_t, 3> shown_until_{};  // C0h, C6h, D6h show their code until this tick
-    std::array<std::uint8_t, 3> shown_code_{};
-    std::array<std::uint64_t, 2> map_due_{UINT64_MAX, UINT64_MAX};  // U2, U3: the PSRAM page appears
+    struct Message {
+        std::uint64_t ps;
+        std::uint8_t index;
+        std::uint8_t value;
+    };
+    struct FastWrite {
+        std::uint64_t ps;
+        std::uint32_t address;
+        std::uint8_t before;
+        std::uint8_t value;
+    };
+    std::vector<Message> queue_;
+    std::uint64_t mcu_ps_ = 0;       // the end of the step under way, or of the last one
+    std::uint64_t mcu_seen_ = 0;     // the tick advance_mcu() last ran
+    bool step_active_ = false;
+    Message step_{};                 // the message being worked on
+    std::uint8_t step_result_ = 0;
+    std::uint8_t chain_index_ = 0;   // the entry under way
+    std::uint32_t chain_start_ = 0;
+    std::uint32_t chain_at_ = 0;     // the next entry
+    bool recording_ = false;
+    std::vector<FastWrite> writes_;  // the step's writes to fast RAM the Z80 and the overlay do not see yet
+    std::size_t writes_shown_ = 0;
 };
 
 }  // namespace freetvc

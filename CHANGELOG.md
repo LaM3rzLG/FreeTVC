@@ -6,7 +6,7 @@ Timing matched to a real TVC (64K, BASIC 1.2, TVC256k++ firmware 0.24).
 
 ### Changed
 
-- **TVC256k++**: drawing, copying and PSRAM paging take as long as on the card; before, they took no time. The pendrive stays fast; `--card256-usb-real` gives it the real speed.
+- **TVC256k++**: drawing, copying and PSRAM paging take as long as on the card; before, they took no time. Calls and register writes queue as on the card, so a program that starts a function on top of another, or reads a result too early, now fails here too. The pendrive stays fast; `--card256-usb-real` gives it the real speed.
 - **Sound interrupt**: reading 5Bh or closing the interrupt gate raises it at once when the chain's b3 is high; leaving pitch 4095 steps the chain at once.
 - **Colour and graphics mode changes in the middle of a line** are exact to 4 dots.
 - **6845**: R8 = 1 makes every second field one line longer; R5 is decided at the start of the line.

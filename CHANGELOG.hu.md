@@ -8,7 +8,7 @@ Az időzítés valódi TVC-hez igazítva (64K, BASIC 1.2, TVC256k++ 0.24-es firm
 
 ### Változott
 
-- **TVC256k++**: a rajzolás, a másolás és a PSRAM-lapozás annyi ideig tart, mint a kártyán; eddig nem került időbe. A pendrive gyors marad, a `--card256-usb-real` kapcsolóval lesz valódi sebességű.
+- **TVC256k++**: a rajzolás, a másolás és a PSRAM-lapozás annyi ideig tart, mint a kártyán; eddig nem került időbe. A hívások és a regiszterírások sorba állnak, mint a kártyán: ha egy program két függvényt egymásra indít, vagy túl korán olvassa az eredményt, az most már itt is hibázik. A pendrive gyors marad, a `--card256-usb-real` kapcsolóval lesz valódi sebességű.
 - **Hangmegszakítás**: az 5Bh olvasása és a megszakításkapu zárása azonnal megszakítást ad, ha a lánc b3 bitje 1; a 4095-ös hangmagasság elhagyásakor a lánc azonnal lép.
 - **Szín- és üzemmódváltás a képsor közben**: 4 képpontra pontos.
 - **6845**: R8 = 1-nél minden második kép egy sorral hosszabb; az R5 a képsor elején dől el.

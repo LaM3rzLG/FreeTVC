@@ -30,28 +30,6 @@ constexpr std::uint8_t kFileParamSize[19] = {0x83, 4, 6, 0x84, 0x81, 4, 4, 10, 1
 // The storage functions (card256_storage.cpp): 15, 34-36 and the file functions
 bool storage_function(std::uint8_t code) { return code == 15 || (code >= 34 && code <= 36) || (code >= 0x81 && code <= 0x93); }
 
-// The memory functions, the text and drawing functions (card256_graphics.cpp), the storage functions
-bool built(std::uint8_t code) {
-    if (code <= 10 || code == 16 || (code >= 21 && code <= 33) || (code >= 38 && code <= 40) || storage_function(code)) {
-        return true;
-    }
-    switch (code) {
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 17:
-    case 18:
-    case 19:
-    case 20:
-    case 37:
-    case 41:
-        return true;
-    default:
-        return false;
-    }
-}
-
 // The expression's item codes ([FW] tvc-routines.h OP_OR_PTYPES)
 enum MathItem : std::uint8_t {
     kFinish = 0,
@@ -137,6 +115,28 @@ std::uint8_t swap_nibbles(std::uint8_t b) { return static_cast<std::uint8_t>(b >
 
 }  // namespace
 
+// The memory functions, the text and drawing functions (card256_graphics.cpp), the storage functions
+bool Card256::built(std::uint8_t code) {
+    if (code <= 10 || code == 16 || (code >= 21 && code <= 33) || (code >= 38 && code <= 40) || storage_function(code)) {
+        return true;
+    }
+    switch (code) {
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+    case 17:
+    case 18:
+    case 19:
+    case 20:
+    case 37:
+    case 41:
+        return true;
+    default:
+        return false;
+    }
+}
+
 std::uint8_t Card256::mem_get(std::uint32_t address) const {
     return (address & kPsramFlag) ? psram_read(address & (kPsramFlag - 1)) : fast_get(address);
 }
@@ -167,40 +167,13 @@ void Card256::fast_move(std::uint32_t dst, std::uint32_t src, std::uint32_t leng
     }
 }
 
-// The block's fast-RAM offset: C1h b7 picks U2's or U3's page, b6-0 × 128 bytes into it ([FW] getFunctionParamAddress)
-void Card256::run_function(std::uint8_t code, const CardBus& bus) {
-    const std::uint8_t page = param_page();
-    if (page == 0xFF || !built(code)) {
-        result_ = 0xFF;
-        return;
-    }
-    result_ = call(code, static_cast<std::uint32_t>(page) * kPageSize + (param_start_ & 0x7F) * 128u, bus);
-}
-
-// Code byte and parameters, n times; the failing function's index goes to C2h, its error over the first code byte
-void Card256::run_chain(std::uint8_t count, const CardBus& bus) {
-    const std::uint8_t page = param_page();
+// C1h b7 picks U2's or U3's page, b6-0 × 128 bytes into it ([FW] getFunctionParamAddress)
+std::optional<std::uint32_t> Card256::param_block() const {
+    const std::uint8_t page = unit_page_[param_start_ >> 7];
     if (page == 0xFF) {
-        result_ = 0xFF;
-        return;
+        return std::nullopt;
     }
-    const std::uint32_t start = static_cast<std::uint32_t>(page) * kPageSize + (param_start_ & 0x7F) * 128u;
-    std::uint32_t at = start;
-    result_ = 0;
-    for (unsigned i = 0; i < count; ++i) {
-        const std::uint8_t code = fast_get(at++);
-        const std::uint32_t size = built(code) ? param_size(code, at) : 0;
-        if (!built(code)) {
-            result_ = static_cast<std::uint8_t>(0x80 + i + 1);
-            break;
-        }
-        if (const std::uint8_t error = call(code, at, bus)) {
-            fast_put(start, error);
-            result_ = static_cast<std::uint8_t>(i + 1);
-            break;
-        }
-        at += size;
-    }
+    return ram_page(page) * kPageSize + (param_start_ & 0x7F) * 128u;
 }
 
 // [FW] getFunctionParamSize (2789ff.); the firmware returns it as a byte

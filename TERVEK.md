@@ -22,6 +22,7 @@ Közös (Windows + Mac), nem platformfüggő fejlesztések. A Mac-es fordítás/
 ## Nyitott az időzítés után (2026-12-31)
 - A `card256_*`, `video_test`, `sound_test` egyes elvárásai a régi viselkedést várják (nem futottak).
 - Pontatlan: 5 soros háromszög (1,7 a 2,2 µs helyett), 256 bájt PSRAM-ba (7,2 a 6,7 helyett). Nem követi: R8 = 3.
+- A TVC256k++ üzenetsora a 0.24-es firmware forrása szerint (`TorusProject/meres/mero9`); valódi kártyán a MERO9 még nem futott.
 - Hangfelvétel a valódi gépről: egyszer majd (a felhasználó, 2026-12-31).
 
 ## PC-teendők az 1.3.1 után (2026-11-08)

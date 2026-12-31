@@ -13,7 +13,7 @@ namespace {
 
 constexpr std::uint16_t kNoPsram = 0xFFFF;
 constexpr std::uint16_t kLinesAbove = 21;  // the overlay's lines above the picture ([FW] tvc-graphics.c:71-72)
-constexpr std::uint8_t kSaveVersion = 5;  // 2: the overlay; 3: storage, USB port and mouse; 4: the vSID; 5: the MCU's time
+constexpr std::uint8_t kSaveVersion = 6;  // 2: the overlay; 3: storage, USB port and mouse; 4: the vSID; 5: the MCU's time; 6: its queue
 
 }  // namespace
 
@@ -80,34 +80,170 @@ void Card256::power_on() {
     mouse_buttons_ = mouse_dx_ = mouse_dy_ = 0;
     mouse_dx_sum_ = mouse_dy_sum_ = 0;
     mouse_dx_read_ = mouse_dy_read_ = false;
-    work_ps_ = busy_until_ = 0;
-    shown_until_ = {};
-    shown_code_ = {};
-    map_due_ = {UINT64_MAX, UINT64_MAX};
+    clear_mcu();
     overlay_power_on();
 }
 
-std::uint64_t Card256::finish_work(std::uint64_t tick) {
-    constexpr std::uint64_t kPsPerTick = 160'000;
-    if (work_ps_ != 0) {
-        busy_until_ = std::max(tick, busy_until_) + (work_ps_ + kPsPerTick - 1) / kPsPerTick;
-        work_ps_ = 0;
-    }
-    return std::max(tick, busy_until_);
+namespace {
+constexpr std::uint64_t kPsPerTick = 160'000;
+constexpr std::uint64_t kEventStride = 32;  // ticks: how finely running work is shown between accesses
+}  // namespace
+
+void Card256::clear_mcu() {
+    work_ps_ = mcu_ps_ = mcu_seen_ = 0;
+    queue_.clear();
+    step_active_ = recording_ = false;
+    writes_.clear();
+    writes_shown_ = 0;
 }
 
-void Card256::run_events(const CardBus& bus) {
-    for (unsigned unit = 0; unit < 2; ++unit) {
-        if (map_due_[unit] <= bus.tick) {
-            map_due_[unit] = UINT64_MAX;
-            unit_page_[unit] = static_cast<std::uint8_t>(kFastPages + unit);
+std::uint64_t Card256::next_event() const {
+    if (!step_active_) {
+        return UINT64_MAX;
+    }
+    const std::uint64_t end = (mcu_ps_ + kPsPerTick - 1) / kPsPerTick;
+    if (step_.index == 0xB2 || step_.index == 0xB4) {
+        return end;
+    }
+    const std::uint64_t next =
+        writes_shown_ < writes_.size() ? std::min(end, (writes_[writes_shown_].ps + kPsPerTick - 1) / kPsPerTick) : end;
+    return std::max(next, mcu_seen_ + kEventStride);
+}
+
+void Card256::run_events(const CardBus& bus) { advance_mcu(bus); }
+
+void Card256::show_writes(std::uint64_t ps) {
+    for (; writes_shown_ < writes_.size() && writes_[writes_shown_].ps <= ps; ++writes_shown_) {
+        fast_[writes_[writes_shown_].address] = writes_[writes_shown_].value;
+    }
+}
+
+void Card256::queue_message(std::uint8_t index, std::uint8_t value, const CardBus& bus) {
+    queue_.push_back({bus.tick * kPsPerTick, index, value});
+    if (queue_.size() == 256) {
+        queue_.clear();  // 8-bit positions: a full queue looks empty
+    }
+    advance_mcu(bus);
+}
+
+void Card256::advance_mcu(const CardBus& bus) {
+    const std::uint64_t now = bus.tick * kPsPerTick;
+    mcu_seen_ = bus.tick;
+    for (;;) {
+        show_writes(now);
+        if (step_active_) {
+            if (mcu_ps_ > now) {
+                return;
+            }
+            step_active_ = false;
+            if (end_step()) {
+                start_chain_entry(bus);
+                continue;
+            }
         }
+        if (queue_.empty()) {
+            return;
+        }
+        step_ = queue_.front();
+        queue_.erase(queue_.begin());
+        mcu_ps_ = std::max(mcu_ps_, step_.ps);
+        start_message(bus);
     }
 }
 
-std::uint8_t Card256::busy_register(std::uint8_t index, std::uint8_t value, std::uint64_t tick) const {
-    const unsigned i = index == 0xC0 ? 0 : index == 0xC6 ? 1 : index == 0xD6 ? 2 : 3;
-    return i < 3 && tick < shown_until_[i] ? shown_code_[i] : value;
+// The work is done on the memory of the moment it starts; what it writes to fast RAM is taken back and shown in its time
+void Card256::start_message(const CardBus& bus) {
+    work_ps_ = 0;
+    writes_.clear();
+    writes_shown_ = 0;
+    step_active_ = recording_ = true;
+    switch (step_.index) {
+    case 0xB2:
+    case 0xB4:
+        start_map(step_.index == 0xB4 ? 1 : 0);
+        break;
+    case 0xC0: {
+        const auto at = param_block();
+        step_result_ = at && built(step_.value) ? call(step_.value, *at, bus) : 0xFF;
+        break;
+    }
+    case 0xC6: {
+        step_active_ = recording_ = false;
+        const auto at = param_block();
+        result_ = at ? 0 : 0xFF;
+        if (!at || step_.value == 0) {
+            chain_ = 0xFF;
+            return;
+        }
+        chain_index_ = 0;
+        chain_start_ = chain_at_ = *at;
+        start_chain_entry(bus);
+        return;
+    }
+    case 0xD6:
+        step_result_ = storage_command(step_.value, bus);
+        break;
+    default:
+        follow_up(step_.index, step_.value);
+        break;
+    }
+    recording_ = false;
+    for (std::size_t i = writes_.size(); i-- > 0;) {
+        fast_[writes_[i].address] = writes_[i].before;
+    }
+    mcu_ps_ += work_ps_;
+    work_ps_ = 0;
+}
+
+// An entry's code and parameters are read when its turn comes ([FW] REG_FUNCTION_MULTI_EXECUTE)
+void Card256::start_chain_entry(const CardBus& bus) {
+    const std::uint8_t code = fast_get(chain_at_++);
+    if (!built(code)) {
+        result_ = static_cast<std::uint8_t>(0x80 + chain_index_ + 1);
+        chain_ = 0xFF;
+        return;
+    }
+    const std::uint32_t size = param_size(code, chain_at_);
+    work_ps_ = 0;
+    writes_.clear();
+    writes_shown_ = 0;
+    step_active_ = recording_ = true;
+    step_result_ = call(code, chain_at_, bus);
+    recording_ = false;
+    for (std::size_t i = writes_.size(); i-- > 0;) {
+        fast_[writes_[i].address] = writes_[i].before;
+    }
+    mcu_ps_ += work_ps_;
+    work_ps_ = 0;
+    chain_at_ += size;
+}
+
+// The registers show FFh although another call may wait in the queue, as the firmware leaves them
+bool Card256::end_step() {
+    switch (step_.index) {
+    case 0xB2:
+    case 0xB4:
+        end_map(step_.index == 0xB4 ? 1 : 0);
+        return false;
+    case 0xC0:
+        result_ = step_result_;
+        function_ = 0xFF;
+        return false;
+    case 0xC6:
+        if (step_result_ != 0) {
+            fast_put(chain_start_, step_result_);
+            result_ = static_cast<std::uint8_t>(chain_index_ + 1);
+        } else if (++chain_index_ < step_.value) {
+            return true;
+        }
+        chain_ = 0xFF;
+        return false;
+    case 0xD6:
+        storage_status_ = step_result_;
+        return false;
+    default:
+        return false;
+    }
 }
 
 // One press: a warm reset of the overlay; a second within a second reboots the MCU ([FW] tvc-graphics.c reset_handler)
@@ -183,7 +319,7 @@ std::uint8_t* Card256::phantom_page(unsigned unit) {
     if (page == 0xFF) {
         return nullptr;
     }
-    return fast_.data() + static_cast<std::size_t>(page) * kPageSize;
+    return fast_.data() + static_cast<std::size_t>(ram_page(page)) * kPageSize;
 }
 
 // IGRB in b7, b5, b3, b1 of port 00h becomes IRGB ([FW] irq_handler_border_io)
@@ -200,11 +336,12 @@ std::uint8_t Card256::io_read(unsigned port, const CardBus& bus) {
     case 1: {
         const std::uint8_t index = select_[set];
         follow_media(bus);
+        advance_mcu(bus);
         select_[set] = static_cast<std::uint8_t>(select_[set] + increment_[set]);
         if (index >= 0xE0) {
             vsid_.compute_to(vsid_clock(bus.tick));  // the registers as the blocks computed so far left them
         }
-        return busy_register(index, read_register(index), bus.tick);
+        return read_register(index);
     }
     case 2:
         return increment_[set];
@@ -223,6 +360,7 @@ void Card256::io_write(unsigned port, std::uint8_t value, const CardBus& bus) {
         const std::uint8_t index = select_[set];
         select_[set] = static_cast<std::uint8_t>(select_[set] + increment_[set]);
         follow_media(bus);
+        advance_mcu(bus);
         write_register(index, value, bus);
         break;
     }
@@ -400,8 +538,20 @@ void Card256::rebuild_sprite_words() {
     }
 }
 
-// The write lands in the register's place, then the firmware's main loop follows up ([FW] process_queue_cycle)
+// The write lands in the register's place as it is ([FW] irq_handler_slotn); from 60h on a message for the main loop follows
 void Card256::write_register(std::uint8_t index, std::uint8_t value, const CardBus& bus) {
+    if (index >= 0xE0) {
+        // Queued with its vSID clock; the read-back changes only when its block is computed ([FW] dummySIDWriteRegister)
+        vsid_.queue_write(static_cast<std::uint8_t>(index - 0xE0), value, vsid_clock(bus.tick));
+        return;
+    }
+    store_register(index, value);
+    if (index >= 0x60) {
+        queue_message(index < 0x90 ? index & 0xF0 : index, value, bus);
+    }
+}
+
+void Card256::store_register(std::uint8_t index, std::uint8_t value) {
     const auto set_half = [&](std::uint16_t& word) {
         word = (index & 1) ? static_cast<std::uint16_t>((word & 0x00FF) | (value << 8))
                            : static_cast<std::uint16_t>((word & 0xFF00) | value);
@@ -425,38 +575,16 @@ void Card256::write_register(std::uint8_t index, std::uint8_t value, const CardB
             return;
         case 0x6:
             s.foreground = value;
-            break;
+            return;
         case 0x7:
             s.enabled = value;
-            break;
+            return;
         default:
             s.full_colour = value;
-            break;
+            return;
         }
-        rebuild_sprite_words();
-        return;
-    }
-    if (index >= 0xE0) {
-        // Queued with its vSID clock; the read-back changes only when its block is computed ([FW] dummySIDWriteRegister)
-        vsid_.queue_write(static_cast<std::uint8_t>(index - 0xE0), value, vsid_clock(bus.tick));
-        return;
     }
     switch (index) {
-    case 0x90:
-    case 0x91:
-    case 0x92:
-    case 0x93:
-    case 0x94:
-    case 0x95: {
-        const unsigned first = (index & 1) * 8;
-        for (unsigned i = 0; i < 8; ++i) {
-            const std::uint8_t bit = (value >> i) & 1;
-            Sprite& s = sprites_[first + i];
-            (index < 0x92 ? s.enabled : index < 0x94 ? s.foreground : s.full_colour) = bit;
-        }
-        set_half(index < 0x92 ? enabled_word_ : index < 0x94 ? foreground_word_ : colour_mode_word_);
-        break;
-    }
     case 0x9A:
     case 0x9B:
         set_half(sp_sp_mask_);
@@ -465,6 +593,97 @@ void Card256::write_register(std::uint8_t index, std::uint8_t value, const CardB
     case 0x9D:
         set_half(sp_bg_mask_);
         break;
+    case 0x9E:
+        sprite_base_ = value;
+        break;
+    case 0xA0:
+        video_mode_ = value;
+        break;
+    case 0xA1:
+        screen_base_ = value;
+        break;
+    case 0xA2:
+        colour_base_ = value;
+        break;
+    case 0xA3:
+        font_base_ = value;
+        break;
+    case 0xA4:
+        bitmap_base_ = value;
+        break;
+    case 0xA5:
+        scroll_x_ = value;
+        break;
+    case 0xA6:
+        scroll_y_ = value;
+        break;
+    case 0xA7:
+        border_ = value;
+        break;
+    case 0xB0:
+    case 0xB1:
+        unit_page_[index & 1] = value;
+        break;
+    case 0xC0:
+        function_ = value;
+        break;
+    case 0xC1:
+        param_start_ = value;
+        break;
+    case 0xC2:
+        result_ = value;
+        break;
+    case 0xC5:
+        iomem_[0x1810] = value;
+        break;
+    case 0xC6:
+        chain_ = value;
+        break;
+    case 0xC7:
+        function_bitmap_base_ = value;
+        break;
+    case 0xD6:
+        storage_status_ = value;  // the command's code while busy
+        break;
+    case 0xDC:
+        debug_ = value;
+        break;
+    default:
+        break;  // read-only, unused, or changed only by the main loop (90h-95h, A9h, B2h-B5h, B7h, D5h)
+    }
+}
+
+// The main loop's part of the register writes ([FW] process_queue_cycle)
+void Card256::follow_up(std::uint8_t index, std::uint8_t value) {
+    switch (index) {
+    case 0x60:
+    case 0x70:
+    case 0x80: {
+        std::uint16_t& word = index == 0x60 ? foreground_word_ : index == 0x70 ? enabled_word_ : colour_mode_word_;
+        word = 0;
+        for (unsigned i = 0; i < sprites_.size(); ++i) {
+            Sprite& s = sprites_[i];
+            std::uint8_t& flag = index == 0x60 ? s.foreground : index == 0x70 ? s.enabled : s.full_colour;
+            flag = flag != 0;
+            word |= static_cast<std::uint16_t>(flag << i);
+        }
+        break;
+    }
+    case 0x90:
+    case 0x91:
+    case 0x92:
+    case 0x93:
+    case 0x94:
+    case 0x95: {
+        const unsigned first = (index & 1) * 8;
+        std::uint16_t& word = index < 0x92 ? enabled_word_ : index < 0x94 ? foreground_word_ : colour_mode_word_;
+        for (unsigned i = 0; i < 8; ++i) {
+            Sprite& s = sprites_[first + i];
+            (index < 0x92 ? s.enabled : index < 0x94 ? s.foreground : s.full_colour) = (value >> i) & 1;
+        }
+        word = static_cast<std::uint16_t>((word & ~(0xFFu << first)) | (static_cast<unsigned>(value) << first));
+        break;
+    }
     case 0x9E:
         sprite_base_ = value & 0x07;
         break;
@@ -484,99 +703,77 @@ void Card256::write_register(std::uint8_t index, std::uint8_t value, const CardB
         bitmap_base_ = value & 0x03;
         break;
     case 0xA5:
-        scroll_x_ = value & 0x87;
+        scroll_x_ &= 0x87;
         break;
     case 0xA6:
-        scroll_y_ = value & 0x87;
+        scroll_y_ &= 0x87;
         break;
     case 0xA7:
-        border_ = value & 0x0F;
+        border_ &= 0x0F;
         break;
     case 0xA9:
+        // 240 is refused although the manual calls it the maximum: once lowered, only a power-on or MCU reboot restores it
         if (value > 1 && value < 240) {
             screen_height_ = value;
             max_line_ = static_cast<std::uint16_t>(value + kLinesAbove);
         }
         break;
     case 0xB0:
-    case 0xB1:
-        unit_page_[index & 1] = value == 0xFF ? 0xFF : value & 0x0F;
+    case 0xB1: {
+        std::uint8_t& page = unit_page_[index & 1];  // may be a PSRAM window mapped since: that becomes page 0 or 1
+        if (page != 0xFF) {
+            page &= 0x0F;
+        }
         break;
-    case 0xB2:
-        map_psram(0, value, bus.tick);
-        break;
-    case 0xB4:
-        map_psram(1, value, bus.tick);
-        break;
+    }
     case 0xB7:
         if (value < 2) {
             select_rom_bank(value);
         }
         break;
-    case 0xC0:
-        function_ = value;
-        run_function(value, bus);
-        function_ = 0xFF;
-        shown_code_[0] = value;
-        shown_until_[0] = finish_work(bus.tick);
-        break;
-    case 0xC1:
-        param_start_ = value;
-        break;
-    case 0xC2:
-        result_ = value;
-        break;
     case 0xC5:
-        iomem_[0x1810] = std::min<std::uint8_t>(value, 3);
-        break;
-    case 0xC6:
-        chain_ = value;
-        run_chain(value, bus);
-        chain_ = 0xFF;
-        shown_code_[1] = value;
-        shown_until_[1] = finish_work(bus.tick);
+        if (value > 3) {
+            iomem_[0x1810] = 3;
+        }
         break;
     case 0xC7:
-        function_bitmap_base_ = value == 0xFF ? 0xFF : value & 0x03;
+        if (function_bitmap_base_ != 0xFF) {
+            function_bitmap_base_ = value & 0x03;
+        }
         break;
     case 0xD5:
         mouse_speed_ = value & 0x7F;
         break;
-    case 0xD6:
-        // The card shows the command's code while busy
-        storage_status_ = storage_command(value, bus);
-        shown_code_[2] = value;
-        shown_until_[2] = finish_work(bus.tick);
-        break;
-    case 0xDC:
-        debug_ = value;
-        break;
     default:
-        break;  // read-only and unused registers
+        break;
     }
 }
 
 // Back to PSRAM what the window held, then the new page in ([FW] processPSRAMMapping, 675ff.)
-void Card256::map_psram(unsigned unit, std::uint8_t page, std::uint64_t tick) {
-    std::uint8_t* window = fast_.data() + static_cast<std::size_t>(kFastPages + unit) * kPageSize;
-    if (psram_mapped_[unit] != page) {
-        if (psram_mapped_[unit] != kNoPsram) {
-            std::copy_n(window, kPageSize, psram_page_for_write(psram_mapped_[unit]));
-            charge(cost::kMapPageOut);
-        }
-        if (const auto& from = psram_[page]) {
+void Card256::start_map(unsigned unit) {
+    // Pages 0-255 only: firmware 0.24 takes the written byte and leaves B3h/B5h out (0.25 takes the ninth bit)
+    if (psram_mapped_[unit] == step_.value) {
+        return;
+    }
+    if (psram_mapped_[unit] != kNoPsram) {
+        std::copy_n(fast_.data() + static_cast<std::size_t>(kFastPages + unit) * kPageSize, kPageSize,
+                    psram_page_for_write(psram_mapped_[unit]));
+        charge(cost::kMapPageOut);
+    }
+    charge(cost::kMapPageIn);
+}
+
+void Card256::end_map(unsigned unit) {
+    if (psram_mapped_[unit] != step_.value) {
+        std::uint8_t* window = fast_.data() + static_cast<std::size_t>(kFastPages + unit) * kPageSize;
+        if (const auto& from = psram_[step_.value]) {
             std::copy_n(from->begin(), kPageSize, window);
         } else {
             std::fill_n(window, kPageSize, std::uint8_t{0});
         }
-        psram_mapped_[unit] = page;
-        charge(cost::kMapPageIn);
+        psram_mapped_[unit] = step_.value;
     }
-    if (const std::uint64_t due = finish_work(tick); due > tick) {
-        map_due_[unit] = due;
-    } else {
-        unit_page_[unit] = static_cast<std::uint8_t>(kFastPages + unit);
-    }
+    unit_page_[unit] = static_cast<std::uint8_t>(kFastPages + unit);
 }
 
 std::uint8_t* Card256::psram_page_for_write(unsigned page) {
@@ -720,13 +917,29 @@ void Card256::save(ChunkWriter& w) const {
     w.u64(mcu_start_);
     w.f32(vsid_level_);
     w.boolean(vsid_drop_);
-    w.u64(busy_until_);
-    for (unsigned i = 0; i < 3; ++i) {
-        w.u64(shown_until_[i]);
-        w.u8(shown_code_[i]);
+    const auto message = [&w](const Message& m) {
+        w.u64(m.ps);
+        w.u8(m.index);
+        w.u8(m.value);
+    };
+    w.u64(mcu_ps_);
+    w.u64(mcu_seen_);
+    w.boolean(step_active_);
+    message(step_);
+    w.u8(step_result_);
+    w.u8(chain_index_);
+    w.u32(chain_start_);
+    w.u32(chain_at_);
+    w.u8(static_cast<std::uint8_t>(queue_.size()));
+    for (const Message& m : queue_) {
+        message(m);
     }
-    w.u64(map_due_[0]);
-    w.u64(map_due_[1]);
+    w.u32(static_cast<std::uint32_t>(writes_.size() - writes_shown_));
+    for (std::size_t i = writes_shown_; i < writes_.size(); ++i) {
+        w.u64(writes_[i].ps);
+        w.u32(writes_[i].address);
+        w.u8(writes_[i].value);
+    }
 }
 
 void Card256::load(ChunkReader& r) {
@@ -770,9 +983,7 @@ void Card256::load(ChunkReader& r) {
                             &storage_status_, &debug_}) {
         *v = r.u8();
     }
-    work_ps_ = busy_until_ = 0;
-    shown_until_ = {};
-    map_due_ = {UINT64_MAX, UINT64_MAX};
+    clear_mcu();
     vsid_.power_on();
     mcu_start_ = 0;
     vsid_level_ = 0.0f;
@@ -855,13 +1066,46 @@ void Card256::load(ChunkReader& r) {
     if (version < 5) {
         return;  // a version 4 snapshot: the MCU idle
     }
-    busy_until_ = r.u64();
-    for (unsigned i = 0; i < 3; ++i) {
-        shown_until_[i] = r.u64();
-        shown_code_[i] = r.u8();
+    if (version == 5) {  // the results were in memory from the start: the MCU idle, a page being copied is there
+        r.u64();
+        for (unsigned i = 0; i < 3; ++i) {
+            r.u64();
+            r.u8();
+        }
+        for (unsigned unit = 0; unit < 2; ++unit) {
+            if (r.u64() != UINT64_MAX) {
+                unit_page_[unit] = static_cast<std::uint8_t>(kFastPages + unit);
+            }
+        }
+        return;
     }
-    map_due_[0] = r.u64();
-    map_due_[1] = r.u64();
+    const auto message = [&r] {
+        Message m{};
+        m.ps = r.u64();
+        m.index = r.u8();
+        m.value = r.u8();
+        return m;
+    };
+    mcu_ps_ = r.u64();
+    mcu_seen_ = r.u64();
+    step_active_ = r.boolean();
+    step_ = message();
+    step_result_ = r.u8();
+    chain_index_ = r.u8();
+    chain_start_ = r.u32();
+    chain_at_ = r.u32();
+    for (unsigned n = r.u8(); n > 0 && !r.failed(); --n) {
+        queue_.push_back(message());
+    }
+    for (std::uint32_t n = r.u32(); n > 0 && !r.failed(); --n) {
+        FastWrite f{};
+        f.ps = r.u64();
+        f.address = r.u32();
+        f.value = r.u8();
+        if (f.address < fast_.size()) {
+            writes_.push_back(f);
+        }
+    }
 }
 
 }  // namespace freetvc
