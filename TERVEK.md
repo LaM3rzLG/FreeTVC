@@ -13,14 +13,8 @@ Közös (Windows + Mac), nem platformfüggő fejlesztések. A Mac-es fordítás/
   (a MacBookon nincs jobb Ctrl = FIRE és számbillentyűzet = 2. joystick; ~1 óra), esetleg gamepad (~1 óra).
 - 4. About + „Bronze” sötét betű: **KÉSZ** (a szöveg a kinézet világos színeivel; az #1 issue-ban jelezve 2026-11-07)
 
-## PC-teendők: a valódi géphez igazított freeTVC (2026-12-31)
-- `C:\TVC\FreeTVC`: `git status`, majd `git pull --ff-only`; ugyanígy a `C:\TVC\TRSE_Projects\TVC_Kozos\skills`.
-- `gh run download AZONOSÍTÓ -R LaM3rzLG/FreeTVC -n freeTVC-packages` egy üres mappába (AZONOSÍTÓ: `gh run list -w release.yml -s success -L 1`); a `freeTVC-*-windows-x64.zip` tartalma
-  -> `C:\TVC\FreeTVC\release\freeTVC-1.3.4-idozites-windows-x64` (a verziószám még 1.3.4; a meglévő 1.3.4-es mappa maradjon).
-- Próba: `freetvc-headless.exe --help` kiírja a `--card256-usb-real` kapcsolót; aztán az ablakos `freetvc.exe` elindul.
-
-## Nyitott az időzítés után (2026-12-31)
-- A `card256_*`, `video_test`, `sound_test` egyes elvárásai a régi viselkedést várják (nem futottak).
+## Nyitott az időzítés után (2026-12-31, kiadva: 1.3.5)
+- A `card256_*`, `video_test`, `sound_test` egyes elvárásai a régi viselkedést várják (nem futottak; az 1.3.5 tesztek nélkül ment ki).
 - Pontatlan: 5 soros háromszög (1,7 a 2,2 µs helyett), 256 bájt PSRAM-ba (7,2 a 6,7 helyett). Nem követi: R8 = 3.
 - A TVC256k++ üzenetsora a 0.24-es firmware forrása szerint (`TorusProject/meres/mero9`); valódi kártyán a MERO9 még nem futott.
 - Hangfelvétel a valódi gépről: egyszer majd (a felhasználó, 2026-12-31).
