@@ -26,11 +26,8 @@ fi
 stage=$out/stage
 rm -rf "$stage"
 mkdir -p "$stage"
-cmake -DFREETVC_ROM_OUT="$stage/roms" -P cmake/FreeTVCRoms.cmake
 not_bundled="multichip.rom sddual.rom sddual-gm.rom card256-font.bin card256-flash.bin"
-for f in $not_bundled; do
-    rm -f "$stage/roms/$f"
-done
+cmake -DFREETVC_ROM_OUT="$stage/roms" -DFREETVC_ROM_SKIP="$(echo "$not_bundled" | tr ' ' ';')" -P cmake/FreeTVCRoms.cmake
 {
     echo "This freeTVC $version package includes these ROM files:"
     (cd "$stage/roms" && ls | grep -v '^ROMS-README.txt$' | tr '\n' ' ')

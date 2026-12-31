@@ -15,7 +15,7 @@ Közös (Windows + Mac), nem platformfüggő fejlesztések. A Mac-es fordítás/
 
 ## PC-teendők: a valódi géphez igazított freeTVC (2026-12-31)
 - `C:\TVC\FreeTVC`: `git status`, majd `git pull --ff-only`; ugyanígy a `C:\TVC\TRSE_Projects\TVC_Kozos\skills`.
-- `gh run download 53044586175 -R LaM3rzLG/FreeTVC -n freeTVC-packages` egy üres mappába; a `freeTVC-*-windows-x64.zip` tartalma
+- `gh run download AZONOSÍTÓ -R LaM3rzLG/FreeTVC -n freeTVC-packages` egy üres mappába (AZONOSÍTÓ: `gh run list -w release.yml -s success -L 1`); a `freeTVC-*-windows-x64.zip` tartalma
   -> `C:\TVC\FreeTVC\release\freeTVC-1.3.4-idozites-windows-x64` (a verziószám még 1.3.4; a meglévő 1.3.4-es mappa maradjon).
 - Próba: `freetvc-headless.exe --help` kiírja a `--card256-usb-real` kapcsolót; aztán az ablakos `freetvc.exe` elindul.
 
