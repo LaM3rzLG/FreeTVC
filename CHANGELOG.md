@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.5 — 2027-01-01
 
 Timing matched to a real TVC (64K, BASIC 1.2, TVC256k++ firmware 0.24).
 
@@ -11,6 +11,17 @@ Timing matched to a real TVC (64K, BASIC 1.2, TVC256k++ firmware 0.24).
 - **Colour and graphics mode changes in the middle of a line** are exact to 4 dots.
 - **6845**: R8 = 1 makes every second field one line longer; R5 is decided at the start of the line.
 - **Blanking**: the picture stays black when the display address never reaches row 8 (R1 = 0 or 1 with R12 = 0), as on the real machine. BORDERLINES is therefore black after its intro.
+
+### Downloads
+
+| File | For |
+|---|---|
+| `freeTVC-1.3.5-windows-x64.zip` | 64-bit Windows: unpack anywhere and run `freetvc.exe`. The programs are not signed, so Windows SmartScreen may warn on the first start. |
+| `freeTVC-1.3.5-linux-x86_64.tar.gz` | 64-bit Linux: Ubuntu 24.04 LTS or newer (Debian 13, Fedora 40 or newer also work): unpack and run `./freetvc` in a terminal. |
+| `freeTVC-1.3.5-macos-arm64.zip` | macOS 13 or newer on Apple Silicon (M1 and later): unpack and run `freetvc`. |
+| `freeTVC-1.3.5-macos-x86_64.zip` | macOS 13 or newer on Intel Macs. |
+| `SHA256SUMS`, `SHA256SUMS-macos` | checksums of the archives |
+| `ffmpeg-*.tar.xz`, `x264-*.tar.bz2` | the sources of the bundled ffmpeg (GPL) |
 
 ## 1.3.4 — 2026-12-26
 

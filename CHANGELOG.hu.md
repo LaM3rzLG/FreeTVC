@@ -2,7 +2,7 @@
 
 A teljes, angol nyelvű változásnapló: [CHANGELOG.md](CHANGELOG.md).
 
-## Még nem kiadott
+## 1.3.5 — 2027-01-01
 
 Az időzítés valódi TVC-hez igazítva (64K, BASIC 1.2, TVC256k++ 0.24-es firmware).
 
@@ -13,6 +13,17 @@ Az időzítés valódi TVC-hez igazítva (64K, BASIC 1.2, TVC256k++ 0.24-es firm
 - **Szín- és üzemmódváltás a képsor közben**: 4 képpontra pontos.
 - **6845**: R8 = 1-nél minden második kép egy sorral hosszabb; az R5 a képsor elején dől el.
 - **Kioltás**: a kép sötét marad, ha a képcím sosem éri el a 8. karaktersort (R1 = 0 vagy 1, R12 = 0), mint a valódi gépen. A BORDERLINES ezért az intró után fekete.
+
+### Letöltések
+
+| Fájl | Mire |
+|---|---|
+| `freeTVC-1.3.5-windows-x64.zip` | 64 bites Windows: bárhová kicsomagolható, a `freetvc.exe` indítja. A program nincs aláírva, ezért a SmartScreen első indításkor figyelmeztethet. |
+| `freeTVC-1.3.5-linux-x86_64.tar.gz` | 64 bites Linux: Ubuntu 24.04 LTS vagy újabb (Debian 13, Fedora 40 vagy újabb is jó): kicsomagolás után terminálban `./freetvc`. |
+| `freeTVC-1.3.5-macos-arm64.zip` | macOS 13 vagy újabb, Apple Silicon (M1 és újabb): kicsomagolás után `freetvc`. |
+| `freeTVC-1.3.5-macos-x86_64.zip` | macOS 13 vagy újabb, Intel. |
+| `SHA256SUMS`, `SHA256SUMS-macos` | az archívumok ellenőrzőösszegei |
+| `ffmpeg-*.tar.xz`, `x264-*.tar.bz2` | a mellékelt ffmpeg forrásai (GPL) |
 
 ## 1.3.4 — 2026-12-26
 

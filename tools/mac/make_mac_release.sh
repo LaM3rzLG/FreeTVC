@@ -17,8 +17,8 @@ stage=$out/stage-mac
 rm -rf "$stage"
 mkdir -p "$stage"
 # The same ROM set as the Linux and Windows packages (tools/release/make_release.sh)
-cmake -DFREETVC_ROM_OUT="$stage/roms" -P cmake/FreeTVCRoms.cmake
 not_bundled="multichip.rom sddual.rom sddual-gm.rom card256-font.bin card256-flash.bin"
+cmake -DFREETVC_ROM_OUT="$stage/roms" -DFREETVC_ROM_SKIP="$(echo "$not_bundled" | tr ' ' ';')" -P cmake/FreeTVCRoms.cmake
 for f in $not_bundled; do
     rm -f "$stage/roms/$f"
 done
