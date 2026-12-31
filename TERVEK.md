@@ -13,6 +13,17 @@ Közös (Windows + Mac), nem platformfüggő fejlesztések. A Mac-es fordítás/
   (a MacBookon nincs jobb Ctrl = FIRE és számbillentyűzet = 2. joystick; ~1 óra), esetleg gamepad (~1 óra).
 - 4. About + „Bronze” sötét betű: **KÉSZ** (a szöveg a kinézet világos színeivel; az #1 issue-ban jelezve 2026-11-07)
 
+## PC-teendők: a valódi géphez igazított freeTVC (2026-12-31)
+- `C:\TVC\FreeTVC`: `git status`, majd `git pull --ff-only`; ugyanígy a `C:\TVC\TRSE_Projects\TVC_Kozos\skills`.
+- `gh run download 53044586175 -R LaM3rzLG/FreeTVC -n freeTVC-packages` egy üres mappába; a `freeTVC-*-windows-x64.zip` tartalma
+  -> `C:\TVC\FreeTVC\release\freeTVC-1.3.4-idozites-windows-x64` (a verziószám még 1.3.4; a meglévő 1.3.4-es mappa maradjon).
+- Próba: `freetvc-headless.exe --help` kiírja a `--card256-usb-real` kapcsolót; aztán az ablakos `freetvc.exe` elindul.
+
+## Nyitott az időzítés után (2026-12-31)
+- A `card256_*`, `video_test`, `sound_test` egyes elvárásai a régi viselkedést várják (nem futottak).
+- Pontatlan: 5 soros háromszög (1,7 a 2,2 µs helyett), 256 bájt PSRAM-ba (7,2 a 6,7 helyett). Nem követi: R8 = 3.
+- Hangfelvétel a valódi gépről: egyszer majd (a felhasználó, 2026-12-31).
+
 ## PC-teendők az 1.3.1 után (2026-11-08)
 - A Windows-gépen (Remote Control session, `ListAgents`): `C:\TVC\FreeTVC` `git pull` a main-en; `gh release download v1.3.1 -p "freeTVC-1.3.1-windows-x64.zip"`
   -> `C:\TVC\FreeTVC\release\freeTVC-1.3.1-windows-x64`, `freetvc-headless.exe --version` = 1.3.1; a Befosás `CLAUDE.md` teszt-emulátor
